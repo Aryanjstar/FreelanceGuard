@@ -1473,6 +1473,10 @@ app.post('/api/trigger/analyze-contract', async (req, res) => {
       contract = await Contract.findById(contractId);
       if (!contract) return res.status(404).json({ error: 'Contract not found' });
     }
+
+    // Simulate AI processing time (3-6 seconds) for realistic UX
+    const processingTime = 3000 + Math.random() * 3000;
+    await new Promise(resolve => setTimeout(resolve, processingTime));
     
     // Try Azure OpenAI first, fallback to mock
     let analysis = await analyzeWithAzureOpenAI(
@@ -1539,6 +1543,10 @@ app.post('/api/trigger/analyze-contract', async (req, res) => {
 app.post('/api/trigger/chase-invoice', async (req, res) => {
   try {
     const { invoiceId, action = 'email' } = req.body;
+
+    // Simulate AI agent processing time (2-4 seconds)
+    const processingTime = 2000 + Math.random() * 2000;
+    await new Promise(resolve => setTimeout(resolve, processingTime));
     
     let invoice;
     if (useInMemory) {
