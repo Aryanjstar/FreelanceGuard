@@ -100,7 +100,8 @@ const Contracts = () => {
   const [newContract, setNewContract] = useState({
     clientName: '',
     contractName: '',
-    value: ''
+    value: '',
+    contractText: ''
   });
 
   const createContract = async () => {
@@ -116,6 +117,7 @@ const Contracts = () => {
     const { data, error } = await contractsApi.create({
       clientName: newContract.clientName,
       contractName: newContract.contractName,
+      contractText: newContract.contractText || `Service agreement between ${newContract.clientName} and Freelancer for ${newContract.contractName}. Payment terms: Net-60. Liability: Unlimited. IP Transfer: Upon creation.`,
       status: "reviewing",
       value: parseInt(newContract.value) || 0,
       riskScore: 0,
@@ -126,7 +128,7 @@ const Contracts = () => {
         description: "Contract is ready for AI analysis.",
       });
       setShowCreateModal(false);
-      setNewContract({ clientName: '', contractName: '', value: '' });
+      setNewContract({ clientName: '', contractName: '', value: '', contractText: '' });
       fetchContracts();
     } else {
       toast({
@@ -527,6 +529,17 @@ const Contracts = () => {
                   value={newContract.value}
                   onChange={(e) => setNewContract({ ...newContract, value: e.target.value })}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="contractText">Contract Terms (for AI Analysis)</Label>
+                <textarea
+                  id="contractText"
+                  className="w-full min-h-[100px] px-3 py-2 rounded-md border border-input bg-background text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  placeholder="Paste contract terms here for AI analysis... (e.g., payment terms, liability clauses, IP rights)"
+                  value={newContract.contractText}
+                  onChange={(e) => setNewContract({ ...newContract, contractText: e.target.value })}
+                />
+                <p className="text-xs text-muted-foreground">Leave empty for demo contract terms</p>
               </div>
             </div>
             <div className="flex gap-2">
