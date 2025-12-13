@@ -21,6 +21,74 @@ const MONGODB_URI = process.env.MONGODB_URI || '';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:8081';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3001';
 
+// Azure OpenAI Configuration
+const AZURE_OPENAI_ENDPOINT = process.env.AZURE_OPENAI_ENDPOINT || '';
+const AZURE_OPENAI_API_KEY = process.env.AZURE_OPENAI_API_KEY || '';
+const AZURE_OPENAI_DEPLOYMENT = process.env.AZURE_OPENAI_CHATGPT_DEPLOYMENT || 'gpt-4.1';
+const AZURE_OPENAI_API_VERSION = process.env.AZURE_OPENAI_API_VERSION || '2025-01-01-preview';
+
+// Azure OpenAI Analysis Function
+async function analyzeWithAzureOpenAI(contractText, contractName, clientName, value) {
+  if (!AZURE_OPENAI_ENDPOINT || !AZURE_OPENAI_API_KEY) {
+    console.log('⚠️ Azure OpenAI not configured, using mock analysis');
+    return null;
+  }
+
+  try {
+    const response = await fetch(`${AZURE_OPENAI_ENDPOINT}openai/deployments/${AZURE_OPENAI_DEPLOYMENT}/chat/completions?api-version=${AZURE_OPENAI_API_VERSION}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'api-key': AZURE_OPENAI_API_KEY
+      },
+      body: JSON.stringify({
+        messages: [
+          {
+            role: 'system',
+            content: `You are a Legal Contract Analyst AI. Analyze contracts for freelancers and identify risks.
+            Respond in JSON format with:
+            {
+              "summary": "Brief summary of the contract",
+              "riskScore": 0-100 (higher = more risk),
+              "redFlags": ["list of concerning clauses"],
+              "recommendations": ["list of suggestions"],
+              "overallAssessment": "SAFE/MODERATE RISK/HIGH RISK - explanation",
+              "clauses": [
+                {"type": "payment|liability|ip|termination", "originalText": "...", "agentRecommendation": "...", "riskLevel": "low|medium|high|critical"}
+              ]
+            }`
+          },
+          {
+            role: 'user',
+            content: `Analyze this contract:
+Contract Name: ${contractName}
+Client: ${clientName}
+Value: ₹${value || 0}
+Contract Text: ${contractText || 'Standard service agreement with Net-60 payment terms, unlimited liability, and immediate IP transfer.'}
+
+Provide comprehensive legal analysis.`
+          }
+        ],
+        max_tokens: 2000,
+        temperature: 0.3
+      })
+    });
+
+    const data = await response.json();
+    if (data.choices && data.choices[0]) {
+      try {
+        return JSON.parse(data.choices[0].message.content);
+      } catch {
+        return { summary: data.choices[0].message.content, riskScore: 50 };
+      }
+    }
+    return null;
+  } catch (error) {
+    console.error('Azure OpenAI error:', error);
+    return null;
+  }
+}
+
 // In-memory fallback storage
 let inMemoryData = {
   users: [],
@@ -1406,35 +1474,58 @@ app.post('/api/trigger/analyze-contract', async (req, res) => {
       if (!contract) return res.status(404).json({ error: 'Contract not found' });
     }
     
-    const mockAnalysis = {
-      summary: `Analysis of ${contract.contractName} for ${contract.clientName}`,
-      redFlags: ['Payment terms exceed Net-30', 'Unlimited liability clause detected', 'IP transfers immediately, not upon payment'],
-      recommendations: ['Negotiate payment terms to Net-30 or faster', 'Add liability cap equal to contract value', 'Request IP transfer upon full payment'],
-      overallAssessment: 'HIGH RISK - Multiple clauses require negotiation'
-    };
-    
-    const mockClauses = [
-      { type: 'payment', originalText: 'Payment shall be made within 60 days of invoice date.', agentRecommendation: 'Request Net-30 terms with 25% deposit.', status: 'pending', riskLevel: 'high' },
-      { type: 'liability', originalText: 'Contractor shall indemnify Client for all damages without limit.', agentRecommendation: `Cap liability at total contract value ($${contract.value || 0}).`, status: 'pending', riskLevel: 'critical' },
-      { type: 'ip', originalText: 'All intellectual property transfers to Client upon creation.', agentRecommendation: 'IP should transfer only upon full payment.', status: 'pending', riskLevel: 'medium' }
-    ];
+    // Try Azure OpenAI first, fallback to mock
+    let analysis = await analyzeWithAzureOpenAI(
+      contract.contractText || '',
+      contract.contractName,
+      contract.clientName,
+      contract.value
+    );
+
+    let finalAnalysis, finalClauses, riskScore;
+
+    if (analysis && analysis.clauses) {
+      // Use AI-generated analysis
+      finalAnalysis = {
+        summary: analysis.summary || `Analysis of ${contract.contractName}`,
+        redFlags: analysis.redFlags || [],
+        recommendations: analysis.recommendations || [],
+        overallAssessment: analysis.overallAssessment || 'Analysis complete'
+      };
+      finalClauses = analysis.clauses.map(c => ({ ...c, status: 'pending' }));
+      riskScore = analysis.riskScore || 50;
+    } else {
+      // Fallback to mock analysis
+      finalAnalysis = {
+        summary: `Analysis of ${contract.contractName} for ${contract.clientName}`,
+        redFlags: ['Payment terms exceed Net-30', 'Unlimited liability clause detected', 'IP transfers immediately, not upon payment'],
+        recommendations: ['Negotiate payment terms to Net-30 or faster', 'Add liability cap equal to contract value', 'Request IP transfer upon full payment'],
+        overallAssessment: 'HIGH RISK - Multiple clauses require negotiation'
+      };
+      finalClauses = [
+        { type: 'payment', originalText: 'Payment shall be made within 60 days of invoice date.', agentRecommendation: 'Request Net-30 terms with 25% deposit.', status: 'pending', riskLevel: 'high' },
+        { type: 'liability', originalText: 'Contractor shall indemnify Client for all damages without limit.', agentRecommendation: `Cap liability at total contract value (₹${contract.value || 0}).`, status: 'pending', riskLevel: 'critical' },
+        { type: 'ip', originalText: 'All intellectual property transfers to Client upon creation.', agentRecommendation: 'IP should transfer only upon full payment.', status: 'pending', riskLevel: 'medium' }
+      ];
+      riskScore = 72;
+    }
     
     if (useInMemory) {
       const index = inMemoryData.contracts.findIndex(c => c._id === contractId);
       inMemoryData.contracts[index] = {
         ...inMemoryData.contracts[index],
-        aiAnalysis: mockAnalysis,
-        riskScore: 72,
-        status: 'at_risk',
-        clauses: mockClauses,
+        aiAnalysis: finalAnalysis,
+        riskScore: riskScore,
+        status: riskScore > 60 ? 'at_risk' : 'reviewing',
+        clauses: finalClauses,
         updatedAt: new Date().toISOString()
       };
       contract = inMemoryData.contracts[index];
     } else {
-      contract.aiAnalysis = mockAnalysis;
-      contract.riskScore = 72;
-      contract.status = 'at_risk';
-      contract.clauses = mockClauses;
+      contract.aiAnalysis = finalAnalysis;
+      contract.riskScore = riskScore;
+      contract.status = riskScore > 60 ? 'at_risk' : 'reviewing';
+      contract.clauses = finalClauses;
       await contract.save();
     }
     

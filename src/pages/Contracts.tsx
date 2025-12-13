@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import { 
@@ -18,7 +20,6 @@ import {
   Eye
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
 import { contractsApi, Contract } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -92,19 +93,37 @@ const Contracts = () => {
     setAnalyzing(null);
   };
 
-  const createDemoContract = async () => {
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newContract, setNewContract] = useState({
+    clientName: '',
+    contractName: '',
+    value: ''
+  });
+
+  const createContract = async () => {
+    if (!newContract.clientName || !newContract.contractName) {
+      toast({
+        title: "Missing Information",
+        description: "Please fill in client name and contract name",
+        variant: "destructive",
+      });
+      return;
+    }
+    
     const { data, error } = await contractsApi.create({
-      clientName: "Demo Client",
-      contractName: "New Service Agreement",
+      clientName: newContract.clientName,
+      contractName: newContract.contractName,
       status: "reviewing",
-      value: 15000,
+      value: parseInt(newContract.value) || 0,
       riskScore: 0,
     });
     if (data) {
       toast({
-        title: "Contract Uploaded",
-        description: "Contract is now being reviewed by Legal Sentinel.",
+        title: "Contract Created",
+        description: "Contract is ready for AI analysis.",
       });
+      setShowCreateModal(false);
+      setNewContract({ clientName: '', contractName: '', value: '' });
       fetchContracts();
     } else {
       toast({
@@ -148,9 +167,9 @@ const Contracts = () => {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
-            <Button variant="glow" className="gap-2" onClick={createDemoContract}>
+            <Button variant="glow" className="gap-2" onClick={() => setShowCreateModal(true)}>
               <Upload className="w-4 h-4" />
-              Upload Contract
+              New Contract
             </Button>
           </div>
         </header>
@@ -213,9 +232,9 @@ const Contracts = () => {
                           <FileText className="w-12 h-12 mx-auto mb-4 text-muted-foreground/50" />
                           <p className="text-lg font-medium mb-2">No contracts yet</p>
                           <p className="text-sm mb-4">Upload your first contract to get started with AI analysis</p>
-                          <Button variant="glow" size="sm" className="gap-2" onClick={createDemoContract}>
+                          <Button variant="glow" size="sm" className="gap-2" onClick={() => setShowCreateModal(true)}>
                             <Upload className="w-4 h-4" />
-                            Upload Contract
+                            Create Contract
                           </Button>
                         </div>
                       )}
@@ -462,6 +481,59 @@ const Contracts = () => {
                 </div>
               )}
             </ScrollArea>
+          </DialogContent>
+        </Dialog>
+
+        {/* Create Contract Modal */}
+        <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-primary" />
+                Create New Contract
+              </DialogTitle>
+              <DialogDescription>
+                Add contract details for AI analysis
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="clientName">Client Name *</Label>
+                <Input
+                  id="clientName"
+                  placeholder="e.g., TechCorp Inc."
+                  value={newContract.clientName}
+                  onChange={(e) => setNewContract({ ...newContract, clientName: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="contractName">Contract Name *</Label>
+                <Input
+                  id="contractName"
+                  placeholder="e.g., Website Development Agreement"
+                  value={newContract.contractName}
+                  onChange={(e) => setNewContract({ ...newContract, contractName: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="value">Contract Value (₹)</Label>
+                <Input
+                  id="value"
+                  type="number"
+                  placeholder="e.g., 50000"
+                  value={newContract.value}
+                  onChange={(e) => setNewContract({ ...newContract, value: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => setShowCreateModal(false)}>
+                Cancel
+              </Button>
+              <Button className="flex-1" onClick={createContract}>
+                Create Contract
+              </Button>
+            </div>
           </DialogContent>
         </Dialog>
       </div>

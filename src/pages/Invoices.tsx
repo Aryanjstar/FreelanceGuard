@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { invoicesApi, Invoice } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow, format, isPast } from "date-fns";
@@ -110,14 +111,32 @@ const Invoices = () => {
     }
   };
 
-  const createDemoInvoice = async () => {
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newInvoice, setNewInvoice] = useState({
+    clientName: '',
+    amount: '',
+    dueDate: ''
+  });
+
+  const createInvoice = async () => {
+    if (!newInvoice.clientName || !newInvoice.amount) {
+      toast({
+        title: "Missing Information",
+        description: "Please fill in client name and amount",
+        variant: "destructive",
+      });
+      return;
+    }
+    
     const { data, error } = await invoicesApi.create({
-      clientName: "New Client",
-      amount: Math.floor(Math.random() * 10000) + 1000,
+      clientName: newInvoice.clientName,
+      amount: parseInt(newInvoice.amount),
       status: "draft",
-      dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      dueDate: newInvoice.dueDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
     });
     if (data) {
+      setShowCreateModal(false);
+      setNewInvoice({ clientName: '', amount: '', dueDate: '' });
       toast({
         title: "Invoice Created",
         description: `Invoice ${data.invoiceNumber} created.`,
@@ -173,7 +192,7 @@ const Invoices = () => {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
-            <Button variant="glow" className="gap-2" onClick={createDemoInvoice}>
+            <Button variant="glow" className="gap-2" onClick={() => setShowCreateModal(true)}>
               <Plus className="w-4 h-4" />
               New Invoice
             </Button>
@@ -231,9 +250,11 @@ const Invoices = () => {
               ) : (
                 <div>
                   <Receipt className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                  <p className="text-muted-foreground mb-4">No invoices found</p>
-                  <Button variant="outline" size="sm" onClick={createDemoInvoice}>
-                    Create Demo Invoice
+                  <p className="text-lg font-medium mb-2">No invoices yet</p>
+                  <p className="text-muted-foreground mb-4">Create your first invoice to start tracking payments</p>
+                  <Button variant="glow" size="sm" onClick={() => setShowCreateModal(true)}>
+                    <Plus className="w-4 h-4 mr-2" />
+                    Create Invoice
                   </Button>
                 </div>
               )}
@@ -479,6 +500,59 @@ const Invoices = () => {
                 </div>
               </div>
             )}
+          </DialogContent>
+        </Dialog>
+
+        {/* Create Invoice Modal */}
+        <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Receipt className="w-5 h-5 text-primary" />
+                Create New Invoice
+              </DialogTitle>
+              <DialogDescription>
+                Add invoice details for payment tracking
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="invoiceClient">Client Name *</Label>
+                <Input
+                  id="invoiceClient"
+                  placeholder="e.g., TechCorp Inc."
+                  value={newInvoice.clientName}
+                  onChange={(e) => setNewInvoice({ ...newInvoice, clientName: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="invoiceAmount">Amount (₹) *</Label>
+                <Input
+                  id="invoiceAmount"
+                  type="number"
+                  placeholder="e.g., 50000"
+                  value={newInvoice.amount}
+                  onChange={(e) => setNewInvoice({ ...newInvoice, amount: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="invoiceDue">Due Date</Label>
+                <Input
+                  id="invoiceDue"
+                  type="date"
+                  value={newInvoice.dueDate}
+                  onChange={(e) => setNewInvoice({ ...newInvoice, dueDate: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => setShowCreateModal(false)}>
+                Cancel
+              </Button>
+              <Button className="flex-1" onClick={createInvoice}>
+                Create Invoice
+              </Button>
+            </div>
           </DialogContent>
         </Dialog>
       </div>
