@@ -22,7 +22,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/contexts/AuthContext";
 
 const navItems = [
-  { title: "Mission Control", url: "/", icon: LayoutDashboard },
+  { title: "Mission Control", url: "/dashboard", icon: LayoutDashboard },
   { title: "Contracts", url: "/contracts", icon: FileText },
   { title: "Invoices", url: "/invoices", icon: Receipt },
   { title: "Negotiations", url: "/negotiations", icon: MessageSquare },
@@ -38,7 +38,7 @@ export function AppSidebar() {
 
   const handleLogout = () => {
     logout();
-    navigate('/login');
+    navigate('/');
   };
 
   const getInitials = (name: string) => {

@@ -126,7 +126,7 @@ export default function Signup() {
 
       if (data.token) {
         login(data.token, data.user);
-        navigate('/');
+        navigate('/dashboard');
       }
     } catch (error: any) {
       setError(error.message || 'Signup failed. Please try again.');

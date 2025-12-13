@@ -91,7 +91,7 @@ export default function Login() {
 
       if (data.token) {
         login(data.token, data.user);
-        navigate('/');
+        navigate('/dashboard');
       }
     } catch (error: any) {
       setError(error.message || 'Login failed. Please check your credentials.');
@@ -112,7 +112,15 @@ export default function Login() {
       
       if (data.token) {
         login(data.token, data.user);
-        navigate('/');
+        // Seed demo data automatically for demo users
+        try {
+          await fetch(`${API_URL}/api/seed-demo`, { method: 'POST' });
+        } catch (e) {
+          console.log('Demo data seeding skipped');
+        }
+        navigate('/dashboard');
+      } else {
+        throw new Error('Demo login failed');
       }
     } catch (error) {
       setError('Demo login failed. Please try again.');
