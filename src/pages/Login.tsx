@@ -303,7 +303,7 @@ export default function Login() {
 
       {/* Footer */}
       <p className="text-xs text-muted-foreground mt-6 md:mt-8 animate-slide-in z-10" style={{ animationDelay: '0.3s' }}>
-        Built for Bangalore AI Hack Day 2024
+        Built for Bangalore AI Hack Day 2025
       </p>
     </div>
   );

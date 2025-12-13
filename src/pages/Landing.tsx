@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { useAuth } from '@/contexts/AuthContext';
 import { 
   Shield, 
   Zap, 
@@ -15,11 +17,43 @@ import {
   Globe,
   Bot,
   Brain,
-  Clock
+  Clock,
+  Loader2
 } from 'lucide-react';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 export default function Landing() {
   const navigate = useNavigate();
+  const { login } = useAuth();
+  const [demoLoading, setDemoLoading] = useState(false);
+
+  const handleDemoLogin = async () => {
+    setDemoLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/api/auth/demo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const data = await response.json();
+      
+      if (data.token) {
+        login(data.token, data.user);
+        // Seed demo data
+        try {
+          await fetch(`${API_URL}/api/seed-demo`, { method: 'POST' });
+        } catch (e) {
+          console.log('Demo data seeding skipped');
+        }
+        navigate('/dashboard');
+      }
+    } catch (error) {
+      console.error('Demo login failed:', error);
+      navigate('/login');
+    } finally {
+      setDemoLoading(false);
+    }
+  };
 
   const features = [
     {
@@ -47,7 +81,7 @@ export default function Landing() {
 
   const stats = [
     { value: "63%", label: "of freelancers face payment delays >30 days" },
-    { value: "$3K", label: "average unpaid invoice per freelancer" },
+    { value: "₹2.5L", label: "average unpaid invoice per freelancer" },
     { value: "85%", label: "can't afford legal counsel" },
   ];
 
@@ -92,28 +126,38 @@ export default function Landing() {
       {/* Hero Section */}
       <section className="relative z-10 pt-20 pb-32 px-4">
         <div className="max-w-7xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/30 mb-8 animate-slide-in">
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/30 mb-8">
             <Bot className="w-4 h-4 text-primary" />
             <span className="text-sm text-primary font-medium">AI-Powered Autonomous Agents</span>
           </div>
           
-          <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold mb-6 animate-slide-in" style={{ animationDelay: '0.1s' }}>
+          <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold mb-6">
             Stop Being a <br />
             <span className="text-gradient-primary">Department of One</span>
           </h1>
           
-          <p className="text-lg md:text-xl text-muted-foreground max-w-3xl mx-auto mb-10 animate-slide-in" style={{ animationDelay: '0.2s' }}>
+          <p className="text-lg md:text-xl text-muted-foreground max-w-3xl mx-auto mb-10">
             AI agents that handle contracts, chase payments, and protect your scope — 
             so you can focus on what you do best.
           </p>
           
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 animate-slide-in" style={{ animationDelay: '0.3s' }}>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Button size="lg" onClick={() => navigate('/signup')} className="gap-2 h-12 px-8">
               Start Free <ArrowRight className="w-5 h-5" />
             </Button>
-            <Button size="lg" variant="outline" onClick={() => navigate('/login')} className="gap-2 h-12 px-8">
-              <Zap className="w-5 h-5 text-primary" />
-              Try Demo Mode
+            <Button 
+              size="lg" 
+              variant="outline" 
+              onClick={handleDemoLogin}
+              disabled={demoLoading}
+              className="gap-2 h-12 px-8"
+            >
+              {demoLoading ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <Zap className="w-5 h-5 text-primary" />
+              )}
+              {demoLoading ? 'Loading...' : 'Try Demo Mode'}
             </Button>
           </div>
         </div>
@@ -147,7 +191,7 @@ export default function Landing() {
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {features.map((feature, i) => (
-              <Card key={i} className="glass-card border-border/50 hover:border-primary/50 transition-all duration-300 hover:scale-105">
+              <Card key={i} className="glass-card border-border/50 hover:border-primary/50 transition-colors">
                 <CardContent className="p-8">
                   <div className={`w-14 h-14 rounded-xl ${feature.bgColor} flex items-center justify-center mb-6`}>
                     <feature.icon className={`w-7 h-7 ${feature.color}`} />
@@ -221,7 +265,7 @@ export default function Landing() {
                 <Clock className="w-5 h-5 text-primary" />
                 <span className="text-sm text-muted-foreground">Live Agent Activity</span>
                 <span className="ml-auto flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
+                  <span className="w-2 h-2 rounded-full bg-success" />
                   <span className="text-xs text-success">Live</span>
                 </span>
               </div>
@@ -261,9 +305,19 @@ export default function Landing() {
             <Button size="lg" onClick={() => navigate('/signup')} className="gap-2 h-12 px-8">
               Get Started Free <ArrowRight className="w-5 h-5" />
             </Button>
-            <Button size="lg" variant="outline" onClick={() => navigate('/login')} className="gap-2 h-12 px-8">
-              <Zap className="w-5 h-5 text-primary" />
-              Try Demo Mode
+            <Button 
+              size="lg" 
+              variant="outline" 
+              onClick={handleDemoLogin}
+              disabled={demoLoading}
+              className="gap-2 h-12 px-8"
+            >
+              {demoLoading ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <Zap className="w-5 h-5 text-primary" />
+              )}
+              {demoLoading ? 'Loading...' : 'Try Demo Mode'}
             </Button>
           </div>
         </div>
@@ -285,7 +339,7 @@ export default function Landing() {
                 Autonomous Revenue Operations System for Freelancers. AI agents that run your business while you focus on your craft.
               </p>
               <p className="text-sm text-muted-foreground">
-                Built for <span className="text-primary">Bangalore AI Hack Day 2024</span>
+                Built for <span className="text-primary">Bangalore AI Hack Day 2025</span>
               </p>
             </div>
             
@@ -335,11 +389,10 @@ export default function Landing() {
           </div>
           
           <div className="border-t border-border/50 mt-12 pt-8 text-center text-sm text-muted-foreground">
-            <p>© 2024 FreelanceGuard. Built with ❤️ for freelancers worldwide.</p>
+            <p>© 2025 FreelanceGuard. Built with ❤️ for freelancers worldwide.</p>
           </div>
         </div>
       </footer>
     </div>
   );
 }
-

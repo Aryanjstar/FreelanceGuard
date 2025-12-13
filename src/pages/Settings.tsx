@@ -1,19 +1,40 @@
+import { useState } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
 import { 
   User,
   Shield,
-  Bell,
-  Wallet,
   Link,
   Key,
-  Save
+  Save,
+  HelpCircle,
+  BookOpen,
+  Zap,
+  FileText,
+  DollarSign,
+  Target
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 const Settings = () => {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = () => {
+    setSaving(true);
+    setTimeout(() => {
+      toast({
+        title: "Settings Saved",
+        description: "Your preferences have been updated.",
+      });
+      setSaving(false);
+    }, 1000);
+  };
+
   return (
     <MainLayout>
       <div className="p-6 lg:p-8 max-w-4xl">
@@ -42,19 +63,86 @@ const Settings = () => {
             <div className="grid gap-4 md:grid-cols-2">
               <div>
                 <label className="text-sm text-muted-foreground mb-1.5 block">Full Name</label>
-                <Input defaultValue="Alex Chen" className="bg-secondary/50" />
+                <Input defaultValue={user?.name || ''} className="bg-secondary/50" />
               </div>
               <div>
                 <label className="text-sm text-muted-foreground mb-1.5 block">Email</label>
-                <Input defaultValue="alex@freelancer.com" className="bg-secondary/50" />
+                <Input defaultValue={user?.email || ''} className="bg-secondary/50" readOnly />
               </div>
               <div>
                 <label className="text-sm text-muted-foreground mb-1.5 block">Business Name</label>
-                <Input defaultValue="Alex Chen Design Studio" className="bg-secondary/50" />
+                <Input defaultValue={user?.businessName || `${user?.name || 'Your'} Studio`} className="bg-secondary/50" />
               </div>
               <div>
                 <label className="text-sm text-muted-foreground mb-1.5 block">Timezone</label>
                 <Input defaultValue="Asia/Kolkata (IST)" className="bg-secondary/50" />
+              </div>
+            </div>
+          </section>
+
+          {/* How to Use - Help Section */}
+          <section className="glass-card p-6 rounded-xl border-2 border-primary/30">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center">
+                <HelpCircle className="w-5 h-5 text-primary" />
+              </div>
+              <div>
+                <h2 className="font-semibold">How to Use FreelanceGuard</h2>
+                <p className="text-sm text-muted-foreground">Quick guide to get started</p>
+              </div>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="p-4 rounded-lg bg-secondary/30 border border-border/50">
+                <div className="flex items-center gap-2 mb-2">
+                  <Shield className="w-5 h-5 text-primary" />
+                  <h3 className="font-medium">Legal Sentinel</h3>
+                </div>
+                <p className="text-sm text-muted-foreground mb-2">AI contract analyzer</p>
+                <ul className="text-xs text-muted-foreground space-y-1">
+                  <li>• Go to <strong>Contracts</strong> page</li>
+                  <li>• Upload a contract PDF</li>
+                  <li>• AI analyzes risks instantly</li>
+                  <li>• Review recommendations</li>
+                </ul>
+              </div>
+              <div className="p-4 rounded-lg bg-secondary/30 border border-border/50">
+                <div className="flex items-center gap-2 mb-2">
+                  <DollarSign className="w-5 h-5 text-success" />
+                  <h3 className="font-medium">Finance Bulldog</h3>
+                </div>
+                <p className="text-sm text-muted-foreground mb-2">Automated collections</p>
+                <ul className="text-xs text-muted-foreground space-y-1">
+                  <li>• Go to <strong>Invoices</strong> page</li>
+                  <li>• Add your invoices</li>
+                  <li>• Set due dates</li>
+                  <li>• AI sends reminders automatically</li>
+                </ul>
+              </div>
+              <div className="p-4 rounded-lg bg-secondary/30 border border-border/50">
+                <div className="flex items-center gap-2 mb-2">
+                  <Target className="w-5 h-5 text-warning" />
+                  <h3 className="font-medium">Scope Watchdog</h3>
+                </div>
+                <p className="text-sm text-muted-foreground mb-2">Scope creep detection</p>
+                <ul className="text-xs text-muted-foreground space-y-1">
+                  <li>• Connect Slack/Email</li>
+                  <li>• AI monitors conversations</li>
+                  <li>• Alerts on scope changes</li>
+                  <li>• Auto-drafts change orders</li>
+                </ul>
+              </div>
+              <div className="p-4 rounded-lg bg-secondary/30 border border-border/50">
+                <div className="flex items-center gap-2 mb-2">
+                  <Zap className="w-5 h-5 text-accent" />
+                  <h3 className="font-medium">Dashboard</h3>
+                </div>
+                <p className="text-sm text-muted-foreground mb-2">Mission Control center</p>
+                <ul className="text-xs text-muted-foreground space-y-1">
+                  <li>• View all metrics at a glance</li>
+                  <li>• See agent activity feed</li>
+                  <li>• Track receivables & risks</li>
+                  <li>• Review pending actions</li>
+                </ul>
               </div>
             </div>
           </section>
@@ -148,7 +236,7 @@ const Settings = () => {
                 <div key={i} className="flex items-center justify-between p-4 rounded-lg bg-secondary/30">
                   <span className="font-medium">{int.name}</span>
                   <Button 
-                    variant={int.connected ? "outline" : "glow"} 
+                    variant={int.connected ? "outline" : "default"} 
                     size="sm"
                   >
                     {int.connected ? "Connected" : "Connect"}
@@ -160,9 +248,9 @@ const Settings = () => {
 
           {/* Save Button */}
           <div className="flex justify-end">
-            <Button variant="glow" className="gap-2">
+            <Button onClick={handleSave} disabled={saving} className="gap-2">
               <Save className="w-4 h-4" />
-              Save Changes
+              {saving ? 'Saving...' : 'Save Changes'}
             </Button>
           </div>
         </div>

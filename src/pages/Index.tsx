@@ -122,13 +122,13 @@ const Index = () => {
 
   const notifications = [
     { id: 1, title: "Contract Risk Alert", desc: "TechCorp MSA has high-risk clauses", time: "2m ago", type: "warning" },
-    { id: 2, title: "Payment Received", desc: "Invoice #1039 paid - $2,500", time: "1h ago", type: "success" },
+    { id: 2, title: "Payment Received", desc: "Invoice #1039 paid - ₹2,08,000", time: "1h ago", type: "success" },
     { id: 3, title: "Scope Change Detected", desc: "Client requested additional features", time: "3h ago", type: "info" },
   ];
 
   return (
     <MainLayout>
-      <div className="space-y-6 animate-fade-in">
+      <div className="space-y-6">
         {/* Header */}
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -143,7 +143,7 @@ const Index = () => {
             <Button 
               variant="outline" 
               size="sm" 
-              className="gap-2 text-xs md:text-sm transition-all duration-200 hover:scale-105"
+              className="gap-2 text-xs md:text-sm"
               onClick={seedDemoData}
               disabled={seeding}
             >
@@ -156,18 +156,17 @@ const Index = () => {
               size="icon"
               onClick={() => fetchMetrics(true)}
               disabled={loading}
-              className="transition-all duration-200 hover:scale-105"
             >
-              <RefreshCw className={`w-4 h-4 transition-transform duration-500 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
             
             {/* Notification Bell */}
             <Popover>
               <PopoverTrigger asChild>
-                <Button variant="outline" size="icon" className="relative transition-all duration-200 hover:scale-105">
+                <Button variant="outline" size="icon" className="relative">
                   <Bell className="w-5 h-5" />
                   {(metrics?.atRiskContracts || 0) > 0 && (
-                    <span className="absolute -top-1 -right-1 w-4 h-4 bg-destructive rounded-full text-[10px] flex items-center justify-center font-bold animate-pulse">
+                    <span className="absolute -top-1 -right-1 w-4 h-4 bg-destructive rounded-full text-[10px] flex items-center justify-center font-bold">
                       {metrics?.atRiskContracts || 0}
                     </span>
                   )}
@@ -204,7 +203,7 @@ const Index = () => {
             {/* User Menu */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" className="rounded-full transition-all duration-200 hover:scale-105">
+                <Button variant="outline" size="icon" className="rounded-full">
                   <Avatar className="w-8 h-8">
                     <AvatarImage src={user?.picture} />
                     <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
@@ -236,7 +235,7 @@ const Index = () => {
         </header>
 
         {/* Connection Status Banner */}
-        <div className="p-3 rounded-lg bg-primary/10 border border-primary/30 flex items-center gap-3 animate-slide-in" style={{ animationDelay: '0.1s' }}>
+        <div className="p-3 rounded-lg bg-primary/10 border border-primary/30 flex items-center gap-3">
           <Zap className="w-5 h-5 text-primary" />
           <div className="flex-1">
             <p className="text-sm font-medium">AI Agents Connected via Make.com</p>
@@ -245,56 +244,48 @@ const Index = () => {
             </p>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-success" />
             <span className="text-xs text-success font-medium">Live</span>
           </div>
         </div>
 
         {/* Metrics Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="animate-slide-in" style={{ animationDelay: '0.15s' }}>
-            <MetricCard
-              title="Total Receivables"
-              value={metrics ? `$${metrics.totalReceivables.toLocaleString()}` : "$--"}
-              subtitle={`From ${metrics?.activeContracts || 0} active contracts`}
-              icon={DollarSign}
-              variant="primary"
-              trend={{ value: 12, isPositive: true }}
-            />
-          </div>
-          <div className="animate-slide-in" style={{ animationDelay: '0.2s' }}>
-            <MetricCard
-              title="Active Contracts"
-              value={metrics?.activeContracts?.toString() || "--"}
-              subtitle={`${metrics?.pendingReview || 0} pending review`}
-              icon={FileText}
-              variant="accent"
-            />
-          </div>
-          <div className="animate-slide-in" style={{ animationDelay: '0.25s' }}>
-            <MetricCard
-              title="Overdue Amount"
-              value={metrics ? `$${metrics.overdueAmount.toLocaleString()}` : "$--"}
-              subtitle={`${metrics?.atRiskContracts || 0} at risk`}
-              icon={AlertTriangle}
-              variant="warning"
-              trend={{ value: -8, isPositive: true }}
-            />
-          </div>
-          <div className="animate-slide-in" style={{ animationDelay: '0.3s' }}>
-            <MetricCard
-              title="Collection Rate"
-              value={metrics?.collectionRate || "--%"}
-              subtitle="Last 30 days"
-              icon={TrendingUp}
-              variant="success"
-              trend={{ value: 5, isPositive: true }}
-            />
-          </div>
+          <MetricCard
+            title="Total Receivables"
+            value={metrics ? `₹${(metrics.totalReceivables * 83).toLocaleString()}` : "₹--"}
+            subtitle={`From ${metrics?.activeContracts || 0} active contracts`}
+            icon={DollarSign}
+            variant="primary"
+            trend={{ value: 12, isPositive: true }}
+          />
+          <MetricCard
+            title="Active Contracts"
+            value={metrics?.activeContracts?.toString() || "--"}
+            subtitle={`${metrics?.pendingReview || 0} pending review`}
+            icon={FileText}
+            variant="accent"
+          />
+          <MetricCard
+            title="Overdue Amount"
+            value={metrics ? `₹${(metrics.overdueAmount * 83).toLocaleString()}` : "₹--"}
+            subtitle={`${metrics?.atRiskContracts || 0} at risk`}
+            icon={AlertTriangle}
+            variant="warning"
+            trend={{ value: -8, isPositive: true }}
+          />
+          <MetricCard
+            title="Collection Rate"
+            value={metrics?.collectionRate || "--%"}
+            subtitle="Last 30 days"
+            icon={TrendingUp}
+            variant="success"
+            trend={{ value: 5, isPositive: true }}
+          />
         </div>
 
         {/* Main Content Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-slide-in" style={{ animationDelay: '0.35s' }}>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Revenue Chart - Takes 2 columns */}
           <div className="lg:col-span-2">
             <RevenueChart />
@@ -304,14 +295,14 @@ const Index = () => {
           <div className="space-y-4">
             <RiskGauge score={metrics?.avgRiskScore || 0} label="Average Risk Score" />
             <div className="grid grid-cols-2 gap-4">
-              <div className="glass-card p-4 rounded-xl text-center hover:scale-105 transition-transform duration-200">
+              <div className="glass-card p-4 rounded-xl text-center">
                 <p className="text-xs text-muted-foreground mb-1">Negotiations</p>
                 <p className="text-2xl font-bold font-mono text-primary">
                   {metrics?.activeNegotiations || 0}
                 </p>
                 <p className="text-xs text-muted-foreground">Active</p>
               </div>
-              <div className="glass-card p-4 rounded-xl text-center hover:scale-105 transition-transform duration-200">
+              <div className="glass-card p-4 rounded-xl text-center">
                 <p className="text-xs text-muted-foreground mb-1">Win Rate</p>
                 <p className="text-2xl font-bold font-mono text-success">
                   {metrics?.negotiationWinRate || "0%"}
@@ -322,13 +313,13 @@ const Index = () => {
         </div>
 
         {/* Activity Feed */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-slide-in" style={{ animationDelay: '0.4s' }}>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <AgentActivityFeed activities={metrics?.recentActivities} />
           
           {/* Quick Actions */}
           <div className="glass-card p-6 rounded-xl">
             <h3 className="font-semibold mb-4 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-accent animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-accent" />
               Pending Actions
             </h3>
             <div className="space-y-3">
@@ -339,12 +330,12 @@ const Index = () => {
               ].map((action, i) => (
                 <div
                   key={i}
-                  className="flex items-center justify-between p-3 rounded-lg bg-secondary/30 hover:bg-secondary/50 transition-all duration-200 hover:scale-[1.02] cursor-pointer"
+                  className="flex items-center justify-between p-3 rounded-lg bg-secondary/30 hover:bg-secondary/50 transition-colors cursor-pointer"
                   onClick={() => navigate(action.path)}
                 >
                   <div className="flex items-center gap-3">
                     <div className={`w-2 h-2 rounded-full ${
-                      action.urgency === "high" ? "bg-destructive animate-pulse" :
+                      action.urgency === "high" ? "bg-destructive" :
                       action.urgency === "medium" ? "bg-warning" : "bg-success"
                     }`} />
                     <div>
@@ -352,11 +343,7 @@ const Index = () => {
                       <p className="text-xs text-muted-foreground">via {action.agent}</p>
                     </div>
                   </div>
-                  <Button 
-                    variant="outline" 
-                    size="sm"
-                    className="transition-all duration-200 hover:scale-105"
-                  >
+                  <Button variant="outline" size="sm">
                     Review
                   </Button>
                 </div>
