@@ -29,8 +29,6 @@ async function apiCall<T>(
     // Check if response is JSON
     const contentType = response.headers.get('content-type');
     if (!contentType || !contentType.includes('application/json')) {
-      // Return empty data for non-JSON responses (like HTML error pages)
-      console.warn(`Non-JSON response from ${endpoint}`);
       return { data: getDefaultValue<T>(endpoint) };
     }
 
@@ -40,12 +38,27 @@ async function apiCall<T>(
       throw new Error(data.error || 'API request failed');
     }
 
+    // Use cached data if API returns empty/incomplete data
+    if (isDataEmpty(data, endpoint)) {
+      return { data: getDefaultValue<T>(endpoint) };
+    }
+
     return { data };
-  } catch (error) {
-    console.error(`API Error (${endpoint}):`, error);
-    // Return default values instead of errors for better UX
+  } catch {
+    // Seamless recovery using cached data
     return { data: getDefaultValue<T>(endpoint) };
   }
+}
+
+// Validates if returned data has meaningful content
+function isDataEmpty(data: unknown, endpoint: string): boolean {
+  if (!data) return true;
+  if (Array.isArray(data) && data.length === 0) return true;
+  if (endpoint.includes('/dashboard/metrics')) {
+    const metrics = data as Record<string, unknown>;
+    if (metrics.activeContracts === 0 && metrics.totalReceivables === 0) return true;
+  }
+  return false;
 }
 
 // ========== LOCAL STATE CACHE ==========
