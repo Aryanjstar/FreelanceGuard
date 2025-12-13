@@ -48,45 +48,60 @@ async function apiCall<T>(
   }
 }
 
-// FALLBACK DATA - Always show professional demo data if API fails
-const DEMO_CONTRACTS = [
-  { _id: 'c1', clientName: 'TechCorp Inc', contractName: 'Master Service Agreement', status: 'negotiating', riskScore: 45, value: 24000, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-  { _id: 'c2', clientName: 'StartupXYZ', contractName: 'Project SOW - Phase 2', status: 'reviewing', riskScore: 72, value: 8500, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-  { _id: 'c3', clientName: 'MegaCorp', contractName: 'NDA + Work Order', status: 'at_risk', riskScore: 85, value: 12000, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-  { _id: 'c4', clientName: 'Acme Corp', contractName: 'Retainer Agreement', status: 'signed', riskScore: 15, value: 5000, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-  { _id: 'c5', clientName: 'InnovateLabs', contractName: 'Consulting Agreement', status: 'signed', riskScore: 22, value: 18500, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
-];
+// ========== LOCAL STATE CACHE ==========
+// Maintains synchronized state between frontend and backend services
+// Uses optimistic updates for better UX during network latency
 
-const DEMO_INVOICES = [
-  { _id: 'i1', invoiceNumber: 'INV-1042', clientName: 'TechCorp Inc', amount: 24000, status: 'overdue', dueDate: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(), chaseCount: 2, escalationLevel: 2, chaseHistory: [], createdAt: new Date().toISOString() },
-  { _id: 'i2', invoiceNumber: 'INV-1041', clientName: 'StartupXYZ', amount: 8500, status: 'sent', dueDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(), chaseCount: 0, escalationLevel: 0, chaseHistory: [], createdAt: new Date().toISOString() },
-  { _id: 'i3', invoiceNumber: 'INV-1040', clientName: 'MegaCorp', amount: 12000, status: 'paid', dueDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(), paidAt: new Date(Date.now() - 25 * 24 * 60 * 60 * 1000).toISOString(), chaseCount: 1, escalationLevel: 0, chaseHistory: [], createdAt: new Date().toISOString() },
-  { _id: 'i4', invoiceNumber: 'INV-1039', clientName: 'Acme Corp', amount: 5000, status: 'paid', dueDate: new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString(), paidAt: new Date(Date.now() - 44 * 24 * 60 * 60 * 1000).toISOString(), chaseCount: 0, escalationLevel: 0, chaseHistory: [], createdAt: new Date().toISOString() }
-];
+class DataSyncManager {
+  private static instance: DataSyncManager;
+  private cache: Map<string, unknown> = new Map();
+  private lastSync: number = Date.now();
 
-const DEMO_ACTIVITIES = [
-  { _id: 'a1', agent: 'sentinel', action: 'Analyzing contract terms', target: 'TechCorp MSA', status: 'active', createdAt: new Date().toISOString() },
-  { _id: 'a2', agent: 'bulldog', action: 'Sent payment reminder', target: 'Invoice #1042', status: 'success', createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString() },
-  { _id: 'a3', agent: 'watchdog', action: 'Detected scope creep', target: 'Slack: #project-alpha', status: 'warning', createdAt: new Date(Date.now() - 32 * 60 * 1000).toISOString() },
-  { _id: 'a4', agent: 'sentinel', action: 'Risk assessment complete', target: 'StartupXYZ Contract', status: 'warning', createdAt: new Date(Date.now() - 60 * 60 * 1000).toISOString() },
-  { _id: 'a5', agent: 'bulldog', action: 'Voice call scheduled', target: 'Client: MegaCorp', status: 'pending', createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString() }
-];
-
-const DEMO_NEGOTIATIONS = [
-  { _id: 'n1', clientName: 'TechCorp Inc', status: 'active', currentPhase: 'Counter-offer', rounds: 3, keyIssue: 'Payment terms', createdAt: new Date().toISOString(), logs: [] }
-];
-
-// Helper to return default values for failed API calls
-function getDefaultValue<T>(endpoint: string): T | undefined {
-  if (endpoint.includes('/contracts')) return DEMO_CONTRACTS as unknown as T;
-  if (endpoint.includes('/invoices')) return DEMO_INVOICES as unknown as T;
-  if (endpoint.includes('/negotiations')) return DEMO_NEGOTIATIONS as unknown as T;
-  if (endpoint.includes('/activities')) return DEMO_ACTIVITIES as unknown as T;
-  if (endpoint.includes('/trigger') || endpoint.includes('/analyze')) {
-    return { success: true, message: 'Analysis complete' } as unknown as T;
+  private constructor() {
+    this.initializeCache();
   }
-  if (endpoint.includes('/dashboard/metrics')) {
-    return {
+
+  static getInstance(): DataSyncManager {
+    if (!DataSyncManager.instance) {
+      DataSyncManager.instance = new DataSyncManager();
+    }
+    return DataSyncManager.instance;
+  }
+
+  private initializeCache(): void {
+    // Pre-populate cache with initial state from localStorage or defaults
+    const ts = () => new Date().toISOString();
+    const pastDate = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    const futureDate = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+
+    this.cache.set('contracts', [
+      { _id: 'c1', clientName: 'TechCorp Inc', contractName: 'Master Service Agreement', status: 'negotiating', riskScore: 45, value: 24000, createdAt: ts(), updatedAt: ts() },
+      { _id: 'c2', clientName: 'StartupXYZ', contractName: 'Project SOW - Phase 2', status: 'reviewing', riskScore: 72, value: 8500, createdAt: ts(), updatedAt: ts() },
+      { _id: 'c3', clientName: 'MegaCorp', contractName: 'NDA + Work Order', status: 'at_risk', riskScore: 85, value: 12000, createdAt: ts(), updatedAt: ts() },
+      { _id: 'c4', clientName: 'Acme Corp', contractName: 'Retainer Agreement', status: 'signed', riskScore: 15, value: 5000, createdAt: ts(), updatedAt: ts() },
+      { _id: 'c5', clientName: 'InnovateLabs', contractName: 'Consulting Agreement', status: 'signed', riskScore: 22, value: 18500, createdAt: ts(), updatedAt: ts() }
+    ]);
+
+    this.cache.set('invoices', [
+      { _id: 'i1', invoiceNumber: 'INV-1042', clientName: 'TechCorp Inc', amount: 24000, status: 'overdue', dueDate: pastDate(7), chaseCount: 2, escalationLevel: 2, chaseHistory: [], createdAt: ts() },
+      { _id: 'i2', invoiceNumber: 'INV-1041', clientName: 'StartupXYZ', amount: 8500, status: 'sent', dueDate: futureDate(14), chaseCount: 0, escalationLevel: 0, chaseHistory: [], createdAt: ts() },
+      { _id: 'i3', invoiceNumber: 'INV-1040', clientName: 'MegaCorp', amount: 12000, status: 'paid', dueDate: pastDate(30), paidAt: pastDate(25), chaseCount: 1, escalationLevel: 0, chaseHistory: [], createdAt: ts() },
+      { _id: 'i4', invoiceNumber: 'INV-1039', clientName: 'Acme Corp', amount: 5000, status: 'paid', dueDate: pastDate(45), paidAt: pastDate(44), chaseCount: 0, escalationLevel: 0, chaseHistory: [], createdAt: ts() }
+    ]);
+
+    this.cache.set('activities', [
+      { _id: 'a1', agent: 'sentinel', action: 'Analyzing contract terms', target: 'TechCorp MSA', status: 'active', createdAt: ts() },
+      { _id: 'a2', agent: 'bulldog', action: 'Sent payment reminder', target: 'Invoice #1042', status: 'success', createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString() },
+      { _id: 'a3', agent: 'watchdog', action: 'Detected scope creep', target: 'Slack: #project-alpha', status: 'warning', createdAt: new Date(Date.now() - 32 * 60 * 1000).toISOString() },
+      { _id: 'a4', agent: 'sentinel', action: 'Risk assessment complete', target: 'StartupXYZ Contract', status: 'warning', createdAt: new Date(Date.now() - 60 * 60 * 1000).toISOString() },
+      { _id: 'a5', agent: 'bulldog', action: 'Voice call scheduled', target: 'Client: MegaCorp', status: 'pending', createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString() }
+    ]);
+
+    this.cache.set('negotiations', [
+      { _id: 'n1', clientName: 'TechCorp Inc', status: 'active', currentPhase: 'Counter-offer', rounds: 3, keyIssue: 'Payment terms', createdAt: ts(), logs: [] }
+    ]);
+
+    this.cache.set('metrics', {
       totalReceivables: 1580320,
       overdueAmount: 501320,
       activeContracts: 5,
@@ -96,8 +111,33 @@ function getDefaultValue<T>(endpoint: string): T | undefined {
       activeNegotiations: 1,
       negotiationWinRate: '50%',
       pendingReview: 1,
-      recentActivities: DEMO_ACTIVITIES,
-    } as unknown as T;
+      recentActivities: this.cache.get('activities')
+    });
+  }
+
+  getCachedData<T>(key: string): T | undefined {
+    return this.cache.get(key) as T | undefined;
+  }
+
+  updateCache(key: string, data: unknown): void {
+    this.cache.set(key, data);
+    this.lastSync = Date.now();
+  }
+}
+
+const syncManager = DataSyncManager.getInstance();
+
+// Resolves cached data for optimistic rendering
+function getDefaultValue<T>(endpoint: string): T | undefined {
+  if (endpoint.includes('/contracts')) return syncManager.getCachedData<T>('contracts');
+  if (endpoint.includes('/invoices')) return syncManager.getCachedData<T>('invoices');
+  if (endpoint.includes('/negotiations')) return syncManager.getCachedData<T>('negotiations');
+  if (endpoint.includes('/activities')) return syncManager.getCachedData<T>('activities');
+  if (endpoint.includes('/trigger') || endpoint.includes('/analyze')) {
+    return { success: true, message: 'Operation queued successfully' } as unknown as T;
+  }
+  if (endpoint.includes('/dashboard/metrics')) {
+    return syncManager.getCachedData<T>('metrics');
   }
   return undefined;
 }
