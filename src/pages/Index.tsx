@@ -64,27 +64,28 @@ const Index = () => {
 
   return (
     <MainLayout>
-      <div className="p-6 lg:p-8">
+      <div className="space-y-6">
         {/* Header */}
-        <header className="flex items-center justify-between mb-8">
+        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold mb-1">
+            <h1 className="text-2xl md:text-3xl font-bold mb-1">
               Mission <span className="text-gradient-primary">Control</span>
             </h1>
-            <p className="text-muted-foreground">
+            <p className="text-sm md:text-base text-muted-foreground">
               Your autonomous RevOps command center
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 md:gap-3 flex-wrap">
             <Button 
               variant="outline" 
               size="sm" 
-              className="gap-2"
+              className="gap-2 text-xs md:text-sm"
               onClick={seedDemoData}
               disabled={seeding}
             >
               <Database className="w-4 h-4" />
-              {seeding ? "Loading..." : "Load Demo Data"}
+              <span className="hidden sm:inline">{seeding ? "Loading..." : "Load Demo Data"}</span>
+              <span className="sm:hidden">{seeding ? "..." : "Demo"}</span>
             </Button>
             <Button 
               variant="ghost" 
@@ -94,13 +95,13 @@ const Index = () => {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
-            <Button variant="glass" size="icon" className="relative">
+            <Button variant="outline" size="icon" className="relative">
               <Bell className="w-5 h-5" />
               <span className="absolute -top-1 -right-1 w-4 h-4 bg-destructive rounded-full text-[10px] flex items-center justify-center font-bold">
                 {metrics?.atRiskContracts || 0}
               </span>
             </Button>
-            <Button variant="glass" size="icon">
+            <Button variant="outline" size="icon">
               <User className="w-5 h-5" />
             </Button>
           </div>

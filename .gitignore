@@ -42,3 +42,4 @@ temp/
 # Lock files (keep package-lock.json)
 bun.lockb
 yarn.lock
+backend.zip

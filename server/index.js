@@ -3,14 +3,27 @@ import cors from 'cors';
 import mongoose from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import dotenv from 'dotenv';
+import jwt from 'jsonwebtoken';
+import cookieParser from 'cookie-parser';
+import bcrypt from 'bcryptjs';
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 
+// ========== CONFIGURATION ==========
+// All sensitive values should be set via environment variables
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
+const JWT_SECRET = process.env.JWT_SECRET || 'dev-only-secret-change-in-production';
+const MONGODB_URI = process.env.MONGODB_URI || '';
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:8081';
+const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3001';
+
 // In-memory fallback storage
 let inMemoryData = {
+  users: [],
   contracts: [],
   invoices: [],
   negotiations: [],
@@ -18,18 +31,39 @@ let inMemoryData = {
   activities: []
 };
 
-// Using in-memory storage for hackathon demo (faster, no SSL issues)
-let useInMemory = true;
+let useInMemory = false;
+let dbConnected = false;
 
-// Seed in-memory data on startup
-setTimeout(() => {
-  console.log('📦 Initializing in-memory database...');
-  seedInMemoryData();
-}, 100);
+// ========== DATABASE CONNECTION ==========
+async function connectDatabase() {
+  try {
+    console.log('🔌 Connecting to MongoDB...');
+    await mongoose.connect(MONGODB_URI, {
+      serverSelectionTimeoutMS: 10000,
+      connectTimeoutMS: 10000,
+    });
+    dbConnected = true;
+    useInMemory = false;
+    console.log('✅ Connected to MongoDB');
+  } catch (error) {
+    console.log('⚠️ MongoDB connection failed, using in-memory storage');
+    console.log('   Error:', error.message);
+    useInMemory = true;
+    dbConnected = false;
+    seedInMemoryData();
+  }
+}
+
+// Connect to database
+connectDatabase();
 
 // Middleware
-app.use(cors());
+app.use(cors({
+  origin: [FRONTEND_URL, 'http://localhost:5173', 'http://localhost:8080', 'http://localhost:8081', 'http://localhost:8082'],
+  credentials: true
+}));
 app.use(express.json());
+app.use(cookieParser());
 
 // Request logging middleware
 app.use((req, res, next) => {
@@ -42,19 +76,24 @@ app.use((req, res, next) => {
 
 // User Schema
 const userSchema = new mongoose.Schema({
+  googleId: { type: String, unique: true, sparse: true },
   email: { type: String, required: true, unique: true },
+  password: { type: String }, // For email/password auth
   name: { type: String, required: true },
+  picture: String,
   businessName: String,
   timezone: { type: String, default: 'Asia/Kolkata' },
   visaStatus: String,
   workHourLimit: Number,
+  onboardingCompleted: { type: Boolean, default: false },
   playbook: {
     maxPaymentTerms: { type: String, default: 'Net-30' },
     minDeposit: { type: Number, default: 25 },
     liabilityCap: { type: String, default: 'Total Contract Value' },
     ipTransferTerms: { type: String, default: 'Only upon full payment' }
   },
-  createdAt: { type: Date, default: Date.now }
+  createdAt: { type: Date, default: Date.now },
+  lastLoginAt: { type: Date, default: Date.now }
 });
 
 // Contract Schema
@@ -184,6 +223,56 @@ function generateId() {
   return Math.random().toString(36).substr(2, 9) + Date.now().toString(36);
 }
 
+function generateToken(user) {
+  return jwt.sign(
+    { 
+      id: user._id || user.id, 
+      email: user.email, 
+      name: user.name 
+    },
+    JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+}
+
+function verifyToken(token) {
+  try {
+    return jwt.verify(token, JWT_SECRET);
+  } catch (error) {
+    return null;
+  }
+}
+
+// Authentication Middleware
+function authMiddleware(req, res, next) {
+  const token = req.headers.authorization?.replace('Bearer ', '') || req.cookies?.token;
+  
+  if (!token) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+  
+  const decoded = verifyToken(token);
+  if (!decoded) {
+    return res.status(401).json({ error: 'Invalid or expired token' });
+  }
+  
+  req.user = decoded;
+  next();
+}
+
+// Optional Auth Middleware (doesn't block, just attaches user if present)
+function optionalAuth(req, res, next) {
+  const token = req.headers.authorization?.replace('Bearer ', '') || req.cookies?.token;
+  
+  if (token) {
+    const decoded = verifyToken(token);
+    if (decoded) {
+      req.user = decoded;
+    }
+  }
+  next();
+}
+
 async function logActivity(userId, agent, action, target, status, details = {}) {
   try {
     if (useInMemory) {
@@ -222,10 +311,29 @@ async function logActivity(userId, agent, action, target, status, details = {}) 
 function seedInMemoryData() {
   const now = new Date();
   
+  // Seed demo user
+  inMemoryData.users = [
+    {
+      _id: 'demo-user-1',
+      email: 'demo@freelanceguard.com',
+      name: 'Demo User',
+      businessName: 'Freelance Pro',
+      onboardingCompleted: true,
+      playbook: {
+        maxPaymentTerms: 'Net-30',
+        minDeposit: 25,
+        liabilityCap: 'Total Contract Value',
+        ipTransferTerms: 'Only upon full payment'
+      },
+      createdAt: new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString()
+    }
+  ];
+  
   // Seed contracts
   inMemoryData.contracts = [
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       clientName: 'TechCorp Inc',
       contractName: 'Master Service Agreement',
       status: 'negotiating',
@@ -240,6 +348,7 @@ function seedInMemoryData() {
     },
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       clientName: 'StartupXYZ',
       contractName: 'Project SOW - Phase 2',
       status: 'reviewing',
@@ -254,6 +363,7 @@ function seedInMemoryData() {
     },
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       clientName: 'Acme Corp',
       contractName: 'Retainer Agreement',
       status: 'signed',
@@ -264,6 +374,7 @@ function seedInMemoryData() {
     },
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       clientName: 'MegaCorp',
       contractName: 'NDA + Work Order',
       status: 'at_risk',
@@ -278,6 +389,7 @@ function seedInMemoryData() {
     },
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       clientName: 'InnovateLabs',
       contractName: 'Consulting Agreement',
       status: 'signed',
@@ -292,6 +404,7 @@ function seedInMemoryData() {
   inMemoryData.invoices = [
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       invoiceNumber: '#1042',
       clientName: 'TechCorp Inc',
       amount: 4500,
@@ -305,6 +418,7 @@ function seedInMemoryData() {
     },
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       invoiceNumber: '#1041',
       clientName: 'StartupXYZ',
       amount: 2800,
@@ -321,6 +435,7 @@ function seedInMemoryData() {
     },
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       invoiceNumber: '#1040',
       clientName: 'Acme Corp',
       amount: 5000,
@@ -334,6 +449,7 @@ function seedInMemoryData() {
     },
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       invoiceNumber: '#1039',
       clientName: 'MegaCorp',
       amount: 3240,
@@ -352,6 +468,7 @@ function seedInMemoryData() {
     },
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       invoiceNumber: '#1038',
       clientName: 'InnovateLabs',
       amount: 8500,
@@ -368,6 +485,7 @@ function seedInMemoryData() {
   inMemoryData.negotiations = [
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       clientName: 'TechCorp Inc',
       status: 'active',
       currentPhase: 'Payment Terms',
@@ -382,6 +500,7 @@ function seedInMemoryData() {
     },
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       clientName: 'StartupXYZ',
       status: 'stalled',
       currentPhase: 'IP Assignment',
@@ -395,6 +514,7 @@ function seedInMemoryData() {
     },
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       clientName: 'InnovateLabs',
       status: 'won',
       currentPhase: 'Completed',
@@ -407,6 +527,7 @@ function seedInMemoryData() {
     },
     {
       _id: generateId(),
+      userId: 'demo-user-1',
       clientName: 'MegaCorp',
       status: 'lost',
       currentPhase: 'Terminated',
@@ -432,6 +553,338 @@ function seedInMemoryData() {
   console.log('✅ In-memory data seeded');
 }
 
+// ========== AUTH ROUTES ==========
+
+// Signup with email/password
+app.post('/api/auth/signup', async (req, res) => {
+  try {
+    const { name, email, password } = req.body;
+
+    // Validation
+    if (!name || !email || !password) {
+      return res.status(400).json({ error: 'Name, email and password are required' });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    }
+
+    const emailLower = email.toLowerCase().trim();
+
+    // Check if user exists
+    if (useInMemory) {
+      const existingUser = inMemoryData.users.find(u => u.email === emailLower);
+      if (existingUser) {
+        return res.status(400).json({ error: 'Email already registered' });
+      }
+
+      // Hash password
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      // Create user
+      const user = {
+        _id: generateId(),
+        email: emailLower,
+        name: name.trim(),
+        password: hashedPassword,
+        onboardingCompleted: false,
+        playbook: {
+          maxPaymentTerms: 'Net-30',
+          minDeposit: 25,
+          liabilityCap: 'Total Contract Value',
+          ipTransferTerms: 'Only upon full payment'
+        },
+        createdAt: new Date().toISOString(),
+        lastLoginAt: new Date().toISOString()
+      };
+
+      inMemoryData.users.push(user);
+
+      // Generate token (exclude password)
+      const { password: _, ...userWithoutPassword } = user;
+      const token = generateToken(userWithoutPassword);
+
+      console.log('✅ New user registered:', user.email);
+      res.status(201).json({ token, user: userWithoutPassword });
+    } else {
+      const existingUser = await User.findOne({ email: emailLower });
+      if (existingUser) {
+        return res.status(400).json({ error: 'Email already registered' });
+      }
+
+      // Hash password
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      // Create user
+      const user = new User({
+        email: emailLower,
+        name: name.trim(),
+        password: hashedPassword,
+        onboardingCompleted: false
+      });
+
+      await user.save();
+
+      // Generate token (exclude password)
+      const userObj = user.toObject();
+      delete userObj.password;
+      const token = generateToken(userObj);
+
+      console.log('✅ New user registered:', user.email);
+      res.status(201).json({ token, user: userObj });
+    }
+  } catch (error) {
+    console.error('Signup error:', error);
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// Login with email/password
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required' });
+    }
+
+    const emailLower = email.toLowerCase().trim();
+    let user;
+
+    if (useInMemory) {
+      user = inMemoryData.users.find(u => u.email === emailLower);
+    } else {
+      user = await User.findOne({ email: emailLower });
+    }
+
+    if (!user) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    // Check password
+    const isValidPassword = await bcrypt.compare(password, user.password);
+    if (!isValidPassword) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    // Update last login
+    if (useInMemory) {
+      const index = inMemoryData.users.findIndex(u => u._id === user._id);
+      if (index !== -1) {
+        inMemoryData.users[index].lastLoginAt = new Date().toISOString();
+      }
+    } else {
+      user.lastLoginAt = new Date();
+      await user.save();
+    }
+
+    // Generate token (exclude password)
+    const userObj = useInMemory ? { ...user } : user.toObject();
+    delete userObj.password;
+    const token = generateToken(userObj);
+
+    console.log('✅ User logged in:', user.email);
+    res.json({ token, user: userObj });
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// Get Google OAuth URL
+app.get('/api/auth/google/url', (req, res) => {
+  const redirectUri = `${BACKEND_URL}/api/auth/google/callback`;
+  const scope = encodeURIComponent('email profile');
+  const googleAuthUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${GOOGLE_CLIENT_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${scope}&access_type=offline&prompt=consent`;
+  
+  res.json({ url: googleAuthUrl });
+});
+
+// Google OAuth Callback
+app.get('/api/auth/google/callback', async (req, res) => {
+  const { code } = req.query;
+  
+  if (!code) {
+    return res.redirect(`${FRONTEND_URL}/login?error=no_code`);
+  }
+  
+  try {
+    // Exchange code for tokens
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: GOOGLE_CLIENT_ID,
+        client_secret: GOOGLE_CLIENT_SECRET,
+        redirect_uri: `${BACKEND_URL}/api/auth/google/callback`,
+        grant_type: 'authorization_code'
+      })
+    });
+    
+    const tokens = await tokenResponse.json();
+    
+    if (!tokens.access_token) {
+      console.error('Token exchange failed:', tokens);
+      return res.redirect(`${FRONTEND_URL}/login?error=token_failed`);
+    }
+    
+    // Get user info from Google
+    const userInfoResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+      headers: { Authorization: `Bearer ${tokens.access_token}` }
+    });
+    
+    const googleUser = await userInfoResponse.json();
+    console.log('Google user:', googleUser.email);
+    
+    let user;
+    
+    if (useInMemory) {
+      // Find or create user in memory
+      user = inMemoryData.users.find(u => u.email === googleUser.email);
+      
+      if (!user) {
+        user = {
+          _id: generateId(),
+          googleId: googleUser.id,
+          email: googleUser.email,
+          name: googleUser.name,
+          picture: googleUser.picture,
+          onboardingCompleted: false,
+          playbook: {
+            maxPaymentTerms: 'Net-30',
+            minDeposit: 25,
+            liabilityCap: 'Total Contract Value',
+            ipTransferTerms: 'Only upon full payment'
+          },
+          createdAt: new Date().toISOString(),
+          lastLoginAt: new Date().toISOString()
+        };
+        inMemoryData.users.push(user);
+        console.log('Created new user:', user.email);
+      } else {
+        user.lastLoginAt = new Date().toISOString();
+        console.log('Existing user logged in:', user.email);
+      }
+    } else {
+      // Find or create user in MongoDB
+      user = await User.findOne({ email: googleUser.email });
+      
+      if (!user) {
+        user = new User({
+          googleId: googleUser.id,
+          email: googleUser.email,
+          name: googleUser.name,
+          picture: googleUser.picture,
+          onboardingCompleted: false
+        });
+        await user.save();
+        console.log('Created new user:', user.email);
+      } else {
+        user.lastLoginAt = new Date();
+        await user.save();
+        console.log('Existing user logged in:', user.email);
+      }
+    }
+    
+    // Generate JWT
+    const token = generateToken(user);
+    
+    // Redirect to frontend with token
+    res.redirect(`${FRONTEND_URL}/auth/callback?token=${token}`);
+  } catch (error) {
+    console.error('OAuth error:', error);
+    res.redirect(`${FRONTEND_URL}/login?error=auth_failed`);
+  }
+});
+
+// Get current user
+app.get('/api/auth/me', authMiddleware, async (req, res) => {
+  try {
+    let user;
+    
+    if (useInMemory) {
+      user = inMemoryData.users.find(u => u._id === req.user.id || u.email === req.user.email);
+    } else {
+      user = await User.findById(req.user.id);
+    }
+    
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    
+    res.json({ user });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// Update user profile / complete onboarding
+app.patch('/api/auth/me', authMiddleware, async (req, res) => {
+  try {
+    const updates = req.body;
+    let user;
+    
+    if (useInMemory) {
+      const index = inMemoryData.users.findIndex(u => u._id === req.user.id || u.email === req.user.email);
+      if (index === -1) return res.status(404).json({ error: 'User not found' });
+      
+      inMemoryData.users[index] = { ...inMemoryData.users[index], ...updates };
+      user = inMemoryData.users[index];
+    } else {
+      user = await User.findByIdAndUpdate(req.user.id, updates, { new: true });
+      if (!user) return res.status(404).json({ error: 'User not found' });
+    }
+    
+    res.json({ user });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// Demo login (for testing without Google)
+app.post('/api/auth/demo', async (req, res) => {
+  try {
+    let user;
+    
+    if (useInMemory) {
+      user = inMemoryData.users[0] || {
+        _id: 'demo-user-1',
+        email: 'demo@freelanceguard.com',
+        name: 'Demo User',
+        businessName: 'Freelance Pro',
+        onboardingCompleted: true
+      };
+      
+      if (!inMemoryData.users.find(u => u._id === user._id)) {
+        inMemoryData.users.push(user);
+      }
+    } else {
+      user = await User.findOne({ email: 'demo@freelanceguard.com' });
+      if (!user) {
+        user = new User({
+          email: 'demo@freelanceguard.com',
+          name: 'Demo User',
+          businessName: 'Freelance Pro',
+          onboardingCompleted: true
+        });
+        await user.save();
+      }
+    }
+    
+    const token = generateToken(user);
+    res.json({ token, user });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// Logout
+app.post('/api/auth/logout', (req, res) => {
+  res.clearCookie('token');
+  res.json({ success: true });
+});
+
 // ========== API ROUTES ==========
 
 // Health Check
@@ -441,13 +894,14 @@ app.get('/api/health', (req, res) => {
     timestamp: new Date().toISOString(),
     service: 'FreelanceGuard API',
     version: '1.0.0',
-    database: useInMemory ? 'in-memory' : 'mongodb'
+    database: useInMemory ? 'in-memory' : 'mongodb',
+    dbConnected
   });
 });
 
 // ========== CONTRACT ROUTES ==========
 
-app.get('/api/contracts', async (req, res) => {
+app.get('/api/contracts', optionalAuth, async (req, res) => {
   try {
     if (useInMemory) {
       return res.json(inMemoryData.contracts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
@@ -459,11 +913,12 @@ app.get('/api/contracts', async (req, res) => {
   }
 });
 
-app.post('/api/contracts', async (req, res) => {
+app.post('/api/contracts', optionalAuth, async (req, res) => {
   try {
     if (useInMemory) {
       const contract = {
         _id: generateId(),
+        userId: req.user?.id || 'demo-user-1',
         ...req.body,
         riskScore: req.body.riskScore || 0,
         status: req.body.status || 'reviewing',
@@ -471,13 +926,13 @@ app.post('/api/contracts', async (req, res) => {
         updatedAt: new Date().toISOString()
       };
       inMemoryData.contracts.unshift(contract);
-      await logActivity(null, 'sentinel', 'Contract uploaded for review', contract.contractName, 'active');
+      await logActivity(contract.userId, 'sentinel', 'Contract uploaded for review', contract.contractName, 'active');
       return res.status(201).json(contract);
     }
     
-    const contract = new Contract(req.body);
+    const contract = new Contract({ ...req.body, userId: req.user?.id });
     await contract.save();
-    await logActivity(req.body.userId, 'sentinel', 'Contract uploaded for review', contract.contractName, 'active');
+    await logActivity(req.user?.id, 'sentinel', 'Contract uploaded for review', contract.contractName, 'active');
     res.status(201).json(contract);
   } catch (error) {
     res.status(400).json({ error: error.message });
@@ -517,7 +972,7 @@ app.patch('/api/contracts/:id', async (req, res) => {
 
 // ========== INVOICE ROUTES ==========
 
-app.get('/api/invoices', async (req, res) => {
+app.get('/api/invoices', optionalAuth, async (req, res) => {
   try {
     if (useInMemory) {
       return res.json(inMemoryData.invoices.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
@@ -529,7 +984,7 @@ app.get('/api/invoices', async (req, res) => {
   }
 });
 
-app.post('/api/invoices', async (req, res) => {
+app.post('/api/invoices', optionalAuth, async (req, res) => {
   try {
     if (useInMemory) {
       const lastNum = inMemoryData.invoices.length > 0 
@@ -537,6 +992,7 @@ app.post('/api/invoices', async (req, res) => {
         : 1042;
       const invoice = {
         _id: generateId(),
+        userId: req.user?.id || 'demo-user-1',
         ...req.body,
         invoiceNumber: req.body.invoiceNumber || `#${lastNum + 1}`,
         chaseCount: 0,
@@ -545,7 +1001,7 @@ app.post('/api/invoices', async (req, res) => {
         createdAt: new Date().toISOString()
       };
       inMemoryData.invoices.unshift(invoice);
-      await logActivity(null, 'bulldog', 'Invoice created', invoice.invoiceNumber, 'success');
+      await logActivity(invoice.userId, 'bulldog', 'Invoice created', invoice.invoiceNumber, 'success');
       return res.status(201).json(invoice);
     }
     
@@ -553,9 +1009,9 @@ app.post('/api/invoices', async (req, res) => {
     const lastNumber = lastInvoice?.invoiceNumber?.replace('#', '') || '1000';
     const newNumber = `#${parseInt(lastNumber) + 1}`;
     
-    const invoice = new Invoice({ ...req.body, invoiceNumber: req.body.invoiceNumber || newNumber });
+    const invoice = new Invoice({ ...req.body, userId: req.user?.id, invoiceNumber: req.body.invoiceNumber || newNumber });
     await invoice.save();
-    await logActivity(req.body.userId, 'bulldog', 'Invoice created', invoice.invoiceNumber, 'success');
+    await logActivity(req.user?.id, 'bulldog', 'Invoice created', invoice.invoiceNumber, 'success');
     res.status(201).json(invoice);
   } catch (error) {
     res.status(400).json({ error: error.message });
@@ -580,7 +1036,7 @@ app.patch('/api/invoices/:id', async (req, res) => {
 
 // ========== NEGOTIATION ROUTES ==========
 
-app.get('/api/negotiations', async (req, res) => {
+app.get('/api/negotiations', optionalAuth, async (req, res) => {
   try {
     if (useInMemory) {
       return res.json(inMemoryData.negotiations.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
@@ -592,11 +1048,12 @@ app.get('/api/negotiations', async (req, res) => {
   }
 });
 
-app.post('/api/negotiations', async (req, res) => {
+app.post('/api/negotiations', optionalAuth, async (req, res) => {
   try {
     if (useInMemory) {
       const negotiation = {
         _id: generateId(),
+        userId: req.user?.id || 'demo-user-1',
         ...req.body,
         status: 'active',
         rounds: 0,
@@ -604,13 +1061,13 @@ app.post('/api/negotiations', async (req, res) => {
         createdAt: new Date().toISOString()
       };
       inMemoryData.negotiations.unshift(negotiation);
-      await logActivity(null, 'sentinel', 'Started negotiation', req.body.clientName, 'active');
+      await logActivity(negotiation.userId, 'sentinel', 'Started negotiation', req.body.clientName, 'active');
       return res.status(201).json(negotiation);
     }
     
-    const negotiation = new Negotiation(req.body);
+    const negotiation = new Negotiation({ ...req.body, userId: req.user?.id });
     await negotiation.save();
-    await logActivity(req.body.userId, 'sentinel', 'Started negotiation', req.body.clientName, 'active');
+    await logActivity(req.user?.id, 'sentinel', 'Started negotiation', req.body.clientName, 'active');
     res.status(201).json(negotiation);
   } catch (error) {
     res.status(400).json({ error: error.message });
@@ -669,21 +1126,21 @@ app.get('/api/scope-events', async (req, res) => {
   }
 });
 
-app.post('/api/scope-events', async (req, res) => {
+app.post('/api/scope-events', optionalAuth, async (req, res) => {
   try {
     if (useInMemory) {
-      const event = { _id: generateId(), ...req.body, createdAt: new Date().toISOString() };
+      const event = { _id: generateId(), userId: req.user?.id || 'demo-user-1', ...req.body, createdAt: new Date().toISOString() };
       inMemoryData.scopeEvents.unshift(event);
       if (event.isScopeCreep) {
-        await logActivity(null, 'watchdog', 'Detected scope creep', `${event.source}: ${event.originalMessage.substring(0, 50)}...`, 'warning');
+        await logActivity(event.userId, 'watchdog', 'Detected scope creep', `${event.source}: ${event.originalMessage.substring(0, 50)}...`, 'warning');
       }
       return res.status(201).json(event);
     }
     
-    const event = new ScopeEvent(req.body);
+    const event = new ScopeEvent({ ...req.body, userId: req.user?.id });
     await event.save();
     if (event.isScopeCreep) {
-      await logActivity(req.body.userId, 'watchdog', 'Detected scope creep', `${event.source}: ${event.originalMessage.substring(0, 50)}...`, 'warning');
+      await logActivity(req.user?.id, 'watchdog', 'Detected scope creep', `${event.source}: ${event.originalMessage.substring(0, 50)}...`, 'warning');
     }
     res.status(201).json(event);
   } catch (error) {
@@ -860,7 +1317,7 @@ app.post('/api/webhooks/negotiation-update', async (req, res) => {
 
 // ========== DASHBOARD METRICS ==========
 
-app.get('/api/dashboard/metrics', async (req, res) => {
+app.get('/api/dashboard/metrics', optionalAuth, async (req, res) => {
   try {
     let contracts, invoices, negotiations, activities;
     
@@ -1021,6 +1478,7 @@ app.listen(PORT, () => {
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🌐 Running on: http://localhost:${PORT}
 📊 API Docs:   http://localhost:${PORT}/api/health
+🔐 OAuth:      ${BACKEND_URL}/api/auth/google/url
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   `);
 });
