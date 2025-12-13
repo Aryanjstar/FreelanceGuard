@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { MetricCard } from "@/components/dashboard/MetricCard";
 import { AgentActivityFeed } from "@/components/dashboard/AgentActivityFeed";
@@ -10,20 +11,33 @@ import {
   AlertTriangle, 
   TrendingUp,
   Bell,
-  User,
+  LogIn,
   RefreshCw,
   Zap,
-  Database
+  Database,
+  Settings
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { dashboardApi, DashboardMetrics } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 const Index = () => {
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const { toast } = useToast();
+  const { user, isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
 
   const fetchMetrics = async () => {
     setLoading(true);
@@ -53,6 +67,20 @@ const Index = () => {
       });
     }
     setSeeding(false);
+  };
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
+  const getInitials = (name: string) => {
+    return name
+      .split(' ')
+      .map(n => n[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
   };
 
   useEffect(() => {
@@ -95,15 +123,59 @@ const Index = () => {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
-            <Button variant="outline" size="icon" className="relative">
-              <Bell className="w-5 h-5" />
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-destructive rounded-full text-[10px] flex items-center justify-center font-bold">
-                {metrics?.atRiskContracts || 0}
-              </span>
-            </Button>
-            <Button variant="outline" size="icon">
-              <User className="w-5 h-5" />
-            </Button>
+            
+            {/* Notification Bell - Only show when logged in */}
+            {isAuthenticated && (
+              <Button variant="outline" size="icon" className="relative">
+                <Bell className="w-5 h-5" />
+                <span className="absolute -top-1 -right-1 w-4 h-4 bg-destructive rounded-full text-[10px] flex items-center justify-center font-bold">
+                  {metrics?.atRiskContracts || 0}
+                </span>
+              </Button>
+            )}
+            
+            {/* User Menu or Login Button */}
+            {isAuthenticated && user ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="icon" className="rounded-full">
+                    <Avatar className="w-8 h-8">
+                      <AvatarImage src={user.picture} />
+                      <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
+                        {getInitials(user.name || 'User')}
+                      </AvatarFallback>
+                    </Avatar>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel>
+                    <div className="flex flex-col space-y-1">
+                      <p className="text-sm font-medium">{user.name}</p>
+                      <p className="text-xs text-muted-foreground">{user.email}</p>
+                    </div>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => navigate('/settings')}>
+                    <Settings className="mr-2 h-4 w-4" />
+                    Settings
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={handleLogout} className="text-destructive">
+                    <LogIn className="mr-2 h-4 w-4" />
+                    Sign Out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Button 
+                onClick={() => navigate('/login')}
+                className="gap-2"
+                size="sm"
+              >
+                <LogIn className="w-4 h-4" />
+                <span className="hidden sm:inline">Sign In</span>
+              </Button>
+            )}
           </div>
         </header>
 
@@ -218,46 +290,12 @@ const Index = () => {
                   <Button 
                     variant="outline" 
                     size="sm"
-                    onClick={() => window.location.href = action.path}
+                    onClick={() => navigate(action.path)}
                   >
                     Review
                   </Button>
                 </div>
               ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Make.com Integration Info */}
-        <div className="mt-8 glass-card p-6 rounded-xl">
-          <h3 className="font-semibold mb-4 flex items-center gap-2">
-            <Zap className="w-5 h-5 text-primary" />
-            Make.com Webhook Endpoints
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-            <div className="p-3 bg-secondary/30 rounded-lg">
-              <p className="font-mono text-xs text-primary mb-1">POST /api/webhooks/contract-analyzed</p>
-              <p className="text-muted-foreground text-xs">Receives AI contract analysis results</p>
-            </div>
-            <div className="p-3 bg-secondary/30 rounded-lg">
-              <p className="font-mono text-xs text-primary mb-1">POST /api/webhooks/invoice-chased</p>
-              <p className="text-muted-foreground text-xs">Updates invoice chase status</p>
-            </div>
-            <div className="p-3 bg-secondary/30 rounded-lg">
-              <p className="font-mono text-xs text-primary mb-1">POST /api/webhooks/scope-analyzed</p>
-              <p className="text-muted-foreground text-xs">Logs scope creep detection events</p>
-            </div>
-            <div className="p-3 bg-secondary/30 rounded-lg">
-              <p className="font-mono text-xs text-primary mb-1">POST /api/webhooks/negotiation-update</p>
-              <p className="text-muted-foreground text-xs">Updates negotiation progress</p>
-            </div>
-            <div className="p-3 bg-secondary/30 rounded-lg">
-              <p className="font-mono text-xs text-primary mb-1">POST /api/webhooks/payment-received</p>
-              <p className="text-muted-foreground text-xs">Marks invoice as paid</p>
-            </div>
-            <div className="p-3 bg-secondary/30 rounded-lg">
-              <p className="font-mono text-xs text-accent mb-1">GET /api/dashboard/metrics</p>
-              <p className="text-muted-foreground text-xs">Fetch all dashboard metrics</p>
             </div>
           </div>
         </div>

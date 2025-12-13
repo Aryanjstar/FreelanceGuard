@@ -4,10 +4,21 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Shield, Loader2, Eye, EyeOff, CheckCircle } from 'lucide-react';
+import { Shield, Loader2, Eye, EyeOff, CheckCircle, AlertCircle, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
+// Email validation regex
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Password requirements
+const passwordRequirements = [
+  { id: 'length', label: 'At least 8 characters', test: (p: string) => p.length >= 8 },
+  { id: 'uppercase', label: 'One uppercase letter', test: (p: string) => /[A-Z]/.test(p) },
+  { id: 'lowercase', label: 'One lowercase letter', test: (p: string) => /[a-z]/.test(p) },
+  { id: 'number', label: 'One number', test: (p: string) => /\d/.test(p) },
+];
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -16,6 +27,7 @@ export default function Signup() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; email?: string; password?: string; confirmPassword?: string }>({});
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -23,15 +35,63 @@ export default function Signup() {
     confirmPassword: ''
   });
 
+  const getPasswordStrength = () => {
+    const password = formData.password;
+    const passedCount = passwordRequirements.filter(req => req.test(password)).length;
+    
+    if (password.length === 0) return null;
+    if (passedCount <= 1) return { text: 'Weak', color: 'text-destructive', bgColor: 'bg-destructive' };
+    if (passedCount === 2) return { text: 'Fair', color: 'text-warning', bgColor: 'bg-warning' };
+    if (passedCount === 3) return { text: 'Good', color: 'text-primary', bgColor: 'bg-primary' };
+    return { text: 'Strong', color: 'text-success', bgColor: 'bg-success' };
+  };
+
+  const validateForm = () => {
+    const errors: typeof fieldErrors = {};
+    
+    if (!formData.name.trim()) {
+      errors.name = 'Name is required';
+    } else if (formData.name.trim().length < 2) {
+      errors.name = 'Name must be at least 2 characters';
+    }
+
+    if (!formData.email) {
+      errors.email = 'Email is required';
+    } else if (!emailRegex.test(formData.email)) {
+      errors.email = 'Please enter a valid email address';
+    }
+
+    const allPasswordRequirementsMet = passwordRequirements.every(req => req.test(formData.password));
+    if (!formData.password) {
+      errors.password = 'Password is required';
+    } else if (!allPasswordRequirementsMet) {
+      errors.password = 'Password does not meet all requirements';
+    }
+
+    if (!formData.confirmPassword) {
+      errors.confirmPassword = 'Please confirm your password';
+    } else if (formData.password !== formData.confirmPassword) {
+      errors.confirmPassword = 'Passwords do not match';
+    }
+
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
   const handleGoogleLogin = async () => {
     setGoogleLoading(true);
     try {
       const response = await fetch(`${API_URL}/api/auth/google/url`);
       const data = await response.json();
-      window.location.href = data.url;
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        setError('Google authentication is not configured. Please use email/password.');
+        setGoogleLoading(false);
+      }
     } catch (error) {
       console.error('Failed to get Google OAuth URL:', error);
-      setError('Failed to connect to Google. Please try again.');
+      setError('Google authentication unavailable. Please use email/password.');
       setGoogleLoading(false);
     }
   };
@@ -39,20 +99,9 @@ export default function Signup() {
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setFieldErrors({});
 
-    // Validation
-    if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match');
-      return;
-    }
-
-    if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters');
-      return;
-    }
-
-    if (formData.name.trim().length < 2) {
-      setError('Name must be at least 2 characters');
+    if (!validateForm()) {
       return;
     }
 
@@ -77,7 +126,7 @@ export default function Signup() {
 
       if (data.token) {
         login(data.token, data.user);
-        navigate('/onboarding');
+        navigate('/');
       }
     } catch (error: any) {
       setError(error.message || 'Signup failed. Please try again.');
@@ -86,16 +135,7 @@ export default function Signup() {
     }
   };
 
-  const passwordStrength = () => {
-    const password = formData.password;
-    if (password.length === 0) return null;
-    if (password.length < 6) return { text: 'Too short', color: 'text-destructive' };
-    if (password.length < 8) return { text: 'Weak', color: 'text-warning' };
-    if (password.match(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)) return { text: 'Strong', color: 'text-success' };
-    return { text: 'Medium', color: 'text-warning' };
-  };
-
-  const strength = passwordStrength();
+  const strength = getPasswordStrength();
 
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4 relative overflow-hidden">
@@ -125,7 +165,8 @@ export default function Signup() {
         </CardHeader>
         <CardContent className="space-y-4">
           {error && (
-            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
+            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
               {error}
             </div>
           )}
@@ -138,10 +179,18 @@ export default function Signup() {
                 type="text"
                 placeholder="John Doe"
                 value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                required
-                className="h-11"
+                onChange={(e) => {
+                  setFormData({ ...formData, name: e.target.value });
+                  if (fieldErrors.name) setFieldErrors({ ...fieldErrors, name: undefined });
+                }}
+                className={`h-11 ${fieldErrors.name ? 'border-destructive' : ''}`}
               />
+              {fieldErrors.name && (
+                <p className="text-xs text-destructive flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  {fieldErrors.name}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -151,10 +200,19 @@ export default function Signup() {
                 type="email"
                 placeholder="you@example.com"
                 value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                required
-                className="h-11"
+                onChange={(e) => {
+                  setFormData({ ...formData, email: e.target.value });
+                  if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: undefined });
+                }}
+                className={`h-11 ${fieldErrors.email ? 'border-destructive' : ''}`}
+                autoComplete="email"
               />
+              {fieldErrors.email && (
+                <p className="text-xs text-destructive flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  {fieldErrors.email}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -165,9 +223,12 @@ export default function Signup() {
                   type={showPassword ? 'text' : 'password'}
                   placeholder="••••••••"
                   value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  required
-                  className="h-11 pr-10"
+                  onChange={(e) => {
+                    setFormData({ ...formData, password: e.target.value });
+                    if (fieldErrors.password) setFieldErrors({ ...fieldErrors, password: undefined });
+                  }}
+                  className={`h-11 pr-10 ${fieldErrors.password ? 'border-destructive' : ''}`}
+                  autoComplete="new-password"
                 />
                 <button
                   type="button"
@@ -177,8 +238,42 @@ export default function Signup() {
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              {strength && (
-                <p className={`text-xs ${strength.color}`}>{strength.text}</p>
+              
+              {/* Password Strength Indicator */}
+              {formData.password && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 h-1.5 bg-secondary rounded-full overflow-hidden">
+                      <div 
+                        className={`h-full transition-all duration-300 ${strength?.bgColor || 'bg-secondary'}`}
+                        style={{ 
+                          width: `${(passwordRequirements.filter(req => req.test(formData.password)).length / passwordRequirements.length) * 100}%` 
+                        }}
+                      />
+                    </div>
+                    <span className={`text-xs font-medium ${strength?.color || ''}`}>{strength?.text}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {passwordRequirements.map((req) => (
+                      <div key={req.id} className="flex items-center gap-1">
+                        {req.test(formData.password) ? (
+                          <CheckCircle className="w-3 h-3 text-success" />
+                        ) : (
+                          <X className="w-3 h-3 text-muted-foreground" />
+                        )}
+                        <span className={`text-xs ${req.test(formData.password) ? 'text-success' : 'text-muted-foreground'}`}>
+                          {req.label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {fieldErrors.password && (
+                <p className="text-xs text-destructive flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  {fieldErrors.password}
+                </p>
               )}
             </div>
 
@@ -190,14 +285,23 @@ export default function Signup() {
                   type={showPassword ? 'text' : 'password'}
                   placeholder="••••••••"
                   value={formData.confirmPassword}
-                  onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                  required
-                  className="h-11 pr-10"
+                  onChange={(e) => {
+                    setFormData({ ...formData, confirmPassword: e.target.value });
+                    if (fieldErrors.confirmPassword) setFieldErrors({ ...fieldErrors, confirmPassword: undefined });
+                  }}
+                  className={`h-11 pr-10 ${fieldErrors.confirmPassword ? 'border-destructive' : ''}`}
+                  autoComplete="new-password"
                 />
                 {formData.confirmPassword && formData.password === formData.confirmPassword && (
                   <CheckCircle className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-success" />
                 )}
               </div>
+              {fieldErrors.confirmPassword && (
+                <p className="text-xs text-destructive flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  {fieldErrors.confirmPassword}
+                </p>
+              )}
             </div>
 
             <Button type="submit" className="w-full h-11" disabled={loading}>
@@ -254,4 +358,3 @@ export default function Signup() {
     </div>
   );
 }
-

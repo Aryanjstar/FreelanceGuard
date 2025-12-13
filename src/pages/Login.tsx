@@ -4,10 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Shield, Zap, Target, Loader2, Eye, EyeOff } from 'lucide-react';
+import { Shield, Zap, Target, Loader2, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
+// Email validation regex
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Login() {
   const navigate = useNavigate();
@@ -16,20 +19,45 @@ export default function Login() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [formData, setFormData] = useState({
     email: '',
     password: ''
   });
+
+  const validateForm = () => {
+    const errors: { email?: string; password?: string } = {};
+    
+    if (!formData.email) {
+      errors.email = 'Email is required';
+    } else if (!emailRegex.test(formData.email)) {
+      errors.email = 'Please enter a valid email address';
+    }
+
+    if (!formData.password) {
+      errors.password = 'Password is required';
+    } else if (formData.password.length < 6) {
+      errors.password = 'Password must be at least 6 characters';
+    }
+
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
 
   const handleGoogleLogin = async () => {
     setGoogleLoading(true);
     try {
       const response = await fetch(`${API_URL}/api/auth/google/url`);
       const data = await response.json();
-      window.location.href = data.url;
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        setError('Google authentication is not configured. Please use email/password.');
+        setGoogleLoading(false);
+      }
     } catch (error) {
       console.error('Failed to get Google OAuth URL:', error);
-      setError('Failed to connect to Google. Please try again.');
+      setError('Google authentication unavailable. Please use email/password.');
       setGoogleLoading(false);
     }
   };
@@ -37,13 +65,22 @@ export default function Login() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setFieldErrors({});
+
+    if (!validateForm()) {
+      return;
+    }
+
     setLoading(true);
 
     try {
       const response = await fetch(`${API_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({
+          email: formData.email.toLowerCase().trim(),
+          password: formData.password
+        })
       });
 
       const data = await response.json();
@@ -57,7 +94,7 @@ export default function Login() {
         navigate('/');
       }
     } catch (error: any) {
-      setError(error.message || 'Login failed. Please try again.');
+      setError(error.message || 'Login failed. Please check your credentials.');
     } finally {
       setLoading(false);
     }
@@ -81,6 +118,20 @@ export default function Login() {
       setError('Demo login failed. Please try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormData({ ...formData, email: e.target.value });
+    if (fieldErrors.email) {
+      setFieldErrors({ ...fieldErrors, email: undefined });
+    }
+  };
+
+  const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormData({ ...formData, password: e.target.value });
+    if (fieldErrors.password) {
+      setFieldErrors({ ...fieldErrors, password: undefined });
     }
   };
 
@@ -112,7 +163,8 @@ export default function Login() {
         </CardHeader>
         <CardContent className="space-y-4">
           {error && (
-            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
+            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
               {error}
             </div>
           )}
@@ -125,10 +177,16 @@ export default function Login() {
                 type="email"
                 placeholder="you@example.com"
                 value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                required
-                className="h-11"
+                onChange={handleEmailChange}
+                className={`h-11 ${fieldErrors.email ? 'border-destructive' : ''}`}
+                autoComplete="email"
               />
+              {fieldErrors.email && (
+                <p className="text-xs text-destructive flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  {fieldErrors.email}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -139,9 +197,9 @@ export default function Login() {
                   type={showPassword ? 'text' : 'password'}
                   placeholder="••••••••"
                   value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  required
-                  className="h-11 pr-10"
+                  onChange={handlePasswordChange}
+                  className={`h-11 pr-10 ${fieldErrors.password ? 'border-destructive' : ''}`}
+                  autoComplete="current-password"
                 />
                 <button
                   type="button"
@@ -151,6 +209,12 @@ export default function Login() {
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              {fieldErrors.password && (
+                <p className="text-xs text-destructive flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  {fieldErrors.password}
+                </p>
+              )}
             </div>
 
             <Button type="submit" className="w-full h-11" disabled={loading}>
