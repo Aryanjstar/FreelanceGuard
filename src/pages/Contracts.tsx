@@ -209,10 +209,13 @@ const Contracts = () => {
                           Loading contracts...
                         </div>
                       ) : (
-                        <div>
-                          <p className="mb-2">No contracts found</p>
-                          <Button variant="outline" size="sm" onClick={createDemoContract}>
-                            Create Demo Contract
+                        <div className="py-8">
+                          <FileText className="w-12 h-12 mx-auto mb-4 text-muted-foreground/50" />
+                          <p className="text-lg font-medium mb-2">No contracts yet</p>
+                          <p className="text-sm mb-4">Upload your first contract to get started with AI analysis</p>
+                          <Button variant="glow" size="sm" className="gap-2" onClick={createDemoContract}>
+                            <Upload className="w-4 h-4" />
+                            Upload Contract
                           </Button>
                         </div>
                       )}

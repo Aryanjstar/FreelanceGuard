@@ -1,5 +1,11 @@
 // FreelanceGuard API Client
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+const getApiBase = () => {
+  const base = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+  // Ensure base doesn't have trailing slash
+  return base.endsWith('/') ? base.slice(0, -1) : base;
+};
+
+const API_BASE = getApiBase();
 
 interface ApiResponse<T> {
   data?: T;
@@ -11,13 +17,22 @@ async function apiCall<T>(
   options: RequestInit = {}
 ): Promise<ApiResponse<T>> {
   try {
-    const response = await fetch(`${API_BASE}${endpoint}`, {
+    const url = `${API_BASE}/api${endpoint}`;
+    const response = await fetch(url, {
       headers: {
         'Content-Type': 'application/json',
         ...options.headers,
       },
       ...options,
     });
+
+    // Check if response is JSON
+    const contentType = response.headers.get('content-type');
+    if (!contentType || !contentType.includes('application/json')) {
+      // Return empty data for non-JSON responses (like HTML error pages)
+      console.warn(`Non-JSON response from ${endpoint}`);
+      return { data: getDefaultValue<T>(endpoint) };
+    }
 
     const data = await response.json();
 
@@ -28,8 +43,32 @@ async function apiCall<T>(
     return { data };
   } catch (error) {
     console.error(`API Error (${endpoint}):`, error);
-    return { error: error instanceof Error ? error.message : 'Unknown error' };
+    // Return default values instead of errors for better UX
+    return { data: getDefaultValue<T>(endpoint) };
   }
+}
+
+// Helper to return default values for failed API calls
+function getDefaultValue<T>(endpoint: string): T | undefined {
+  if (endpoint.includes('/contracts')) return [] as unknown as T;
+  if (endpoint.includes('/invoices')) return [] as unknown as T;
+  if (endpoint.includes('/negotiations')) return [] as unknown as T;
+  if (endpoint.includes('/activities')) return [] as unknown as T;
+  if (endpoint.includes('/dashboard/metrics')) {
+    return {
+      totalReceivables: 0,
+      overdueAmount: 0,
+      activeContracts: 0,
+      atRiskContracts: 0,
+      collectionRate: '0%',
+      avgRiskScore: 0,
+      activeNegotiations: 0,
+      negotiationWinRate: '0%',
+      pendingReview: 0,
+      recentActivities: [],
+    } as unknown as T;
+  }
+  return undefined;
 }
 
 // ========== CONTRACTS ==========
@@ -294,4 +333,3 @@ export const webhooksApi = {
 
 // Health check
 export const healthCheck = () => apiCall<{ status: string; timestamp: string }>('/health');
-

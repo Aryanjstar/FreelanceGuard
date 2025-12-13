@@ -293,7 +293,7 @@ export default function Landing() {
       </section>
 
       {/* CTA Section */}
-      <section className="relative z-10 py-24 px-4 bg-gradient-to-b from-primary/5 to-transparent">
+      <section className="relative z-10 py-24 px-4 bg-secondary/30 border-y border-border/30">
         <div className="max-w-4xl mx-auto text-center">
           <h2 className="text-3xl md:text-4xl font-bold mb-6">
             Ready to <span className="text-gradient-primary">Automate</span> Your Business?

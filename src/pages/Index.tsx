@@ -13,9 +13,12 @@ import {
   Bell,
   RefreshCw,
   Zap,
-  Database,
   Settings,
-  LogOut
+  LogOut,
+  HelpCircle,
+  BookOpen,
+  Shield,
+  Target
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { dashboardApi, DashboardMetrics } from "@/lib/api";
@@ -35,18 +38,25 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 const Index = () => {
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
-  const [seeding, setSeeding] = useState(false);
-  const [initialLoad, setInitialLoad] = useState(true);
+  const [showGuide, setShowGuide] = useState(false);
   const { toast } = useToast();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   const fetchMetrics = async (showToast = false) => {
-    if (!initialLoad) setLoading(true);
+    setLoading(true);
     const { data, error } = await dashboardApi.getMetrics();
     if (data) {
       setMetrics(data);
@@ -56,30 +66,8 @@ const Index = () => {
           description: "Dashboard metrics have been updated.",
         });
       }
-    } else if (error) {
-      console.error('Failed to fetch metrics:', error);
     }
     setLoading(false);
-    setInitialLoad(false);
-  };
-
-  const seedDemoData = async () => {
-    setSeeding(true);
-    const { data, error } = await dashboardApi.seedDemo();
-    if (data?.success) {
-      toast({
-        title: "Demo Data Loaded",
-        description: "Sample contracts, invoices, and negotiations have been created.",
-      });
-      await fetchMetrics();
-    } else {
-      toast({
-        title: "Error",
-        description: error || "Failed to seed demo data",
-        variant: "destructive",
-      });
-    }
-    setSeeding(false);
   };
 
   const handleLogout = () => {
@@ -96,26 +84,8 @@ const Index = () => {
       .slice(0, 2);
   };
 
-  // Auto-load demo data if metrics are empty
   useEffect(() => {
-    const loadInitialData = async () => {
-      const { data } = await dashboardApi.getMetrics();
-      if (data) {
-        setMetrics(data);
-        // If no contracts, auto-seed demo data for better UX
-        if (data.activeContracts === 0) {
-          await dashboardApi.seedDemo();
-          const { data: newData } = await dashboardApi.getMetrics();
-          if (newData) setMetrics(newData);
-        }
-      }
-      setLoading(false);
-      setInitialLoad(false);
-    };
-    
-    loadInitialData();
-    
-    // Poll for updates every 30 seconds
+    fetchMetrics();
     const interval = setInterval(() => fetchMetrics(), 30000);
     return () => clearInterval(interval);
   }, []);
@@ -140,17 +110,83 @@ const Index = () => {
             </p>
           </div>
           <div className="flex items-center gap-2 md:gap-3 flex-wrap">
-            <Button 
-              variant="outline" 
-              size="sm" 
-              className="gap-2 text-xs md:text-sm"
-              onClick={seedDemoData}
-              disabled={seeding}
-            >
-              <Database className={`w-4 h-4 ${seeding ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">{seeding ? "Loading..." : "Load Demo Data"}</span>
-              <span className="sm:hidden">{seeding ? "..." : "Demo"}</span>
-            </Button>
+            {/* Guide Button */}
+            <Dialog open={showGuide} onOpenChange={setShowGuide}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm" className="gap-2">
+                  <BookOpen className="w-4 h-4" />
+                  <span className="hidden sm:inline">How to Use</span>
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2">
+                    <HelpCircle className="w-5 h-5 text-primary" />
+                    Beginner's Guide to FreelanceGuard
+                  </DialogTitle>
+                  <DialogDescription>
+                    Learn how to use our AI agents to protect your revenue
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-6 mt-4">
+                  <div className="p-4 rounded-lg bg-primary/10 border border-primary/30">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Shield className="w-5 h-5 text-primary" />
+                      <h3 className="font-semibold">Legal Sentinel</h3>
+                    </div>
+                    <p className="text-sm text-muted-foreground mb-3">AI-powered contract analyzer</p>
+                    <ol className="text-sm space-y-2 list-decimal list-inside">
+                      <li>Go to <strong>Contracts</strong> page from sidebar</li>
+                      <li>Click <strong>"Upload Contract"</strong> button</li>
+                      <li>Upload your contract PDF/document</li>
+                      <li>AI will analyze risks and red flags</li>
+                      <li>Review recommendations before signing</li>
+                    </ol>
+                  </div>
+                  
+                  <div className="p-4 rounded-lg bg-success/10 border border-success/30">
+                    <div className="flex items-center gap-2 mb-2">
+                      <DollarSign className="w-5 h-5 text-success" />
+                      <h3 className="font-semibold">Finance Bulldog</h3>
+                    </div>
+                    <p className="text-sm text-muted-foreground mb-3">Automated payment collections</p>
+                    <ol className="text-sm space-y-2 list-decimal list-inside">
+                      <li>Go to <strong>Invoices</strong> page</li>
+                      <li>Add your pending invoices</li>
+                      <li>Set due dates and amounts</li>
+                      <li>AI sends automated reminders</li>
+                      <li>Track payment status in real-time</li>
+                    </ol>
+                  </div>
+                  
+                  <div className="p-4 rounded-lg bg-warning/10 border border-warning/30">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Target className="w-5 h-5 text-warning" />
+                      <h3 className="font-semibold">Scope Watchdog</h3>
+                    </div>
+                    <p className="text-sm text-muted-foreground mb-3">Scope creep detection</p>
+                    <ol className="text-sm space-y-2 list-decimal list-inside">
+                      <li>Go to <strong>Negotiations</strong> page</li>
+                      <li>Track active client conversations</li>
+                      <li>AI monitors for scope changes</li>
+                      <li>Get alerts when clients request extra work</li>
+                      <li>Auto-draft change order proposals</li>
+                    </ol>
+                  </div>
+
+                  <div className="p-4 rounded-lg bg-secondary border border-border">
+                    <h3 className="font-semibold mb-2">🚀 Quick Tips</h3>
+                    <ul className="text-sm space-y-2 list-disc list-inside text-muted-foreground">
+                      <li>Check the <strong>Dashboard</strong> daily for agent activity</li>
+                      <li>Configure preferences in <strong>Settings</strong></li>
+                      <li>All agents work 24/7 automatically</li>
+                      <li>Review pending actions in the sidebar</li>
+                    </ul>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
+
             <Button 
               variant="ghost" 
               size="icon"
@@ -194,9 +230,6 @@ const Index = () => {
                     </div>
                   ))}
                 </div>
-                <div className="p-3 text-center border-t border-border">
-                  <Button variant="ghost" size="sm" className="text-xs">View All Notifications</Button>
-                </div>
               </PopoverContent>
             </Popover>
             
@@ -220,6 +253,10 @@ const Index = () => {
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => setShowGuide(true)} className="cursor-pointer">
+                  <BookOpen className="mr-2 h-4 w-4" />
+                  How to Use
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate('/settings')} className="cursor-pointer">
                   <Settings className="mr-2 h-4 w-4" />
                   Settings
@@ -253,7 +290,7 @@ const Index = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <MetricCard
             title="Total Receivables"
-            value={metrics ? `₹${(metrics.totalReceivables * 83).toLocaleString()}` : "₹--"}
+            value={metrics ? `₹${(metrics.totalReceivables * 83).toLocaleString()}` : "₹0"}
             subtitle={`From ${metrics?.activeContracts || 0} active contracts`}
             icon={DollarSign}
             variant="primary"
@@ -261,14 +298,14 @@ const Index = () => {
           />
           <MetricCard
             title="Active Contracts"
-            value={metrics?.activeContracts?.toString() || "--"}
+            value={metrics?.activeContracts?.toString() || "0"}
             subtitle={`${metrics?.pendingReview || 0} pending review`}
             icon={FileText}
             variant="accent"
           />
           <MetricCard
             title="Overdue Amount"
-            value={metrics ? `₹${(metrics.overdueAmount * 83).toLocaleString()}` : "₹--"}
+            value={metrics ? `₹${(metrics.overdueAmount * 83).toLocaleString()}` : "₹0"}
             subtitle={`${metrics?.atRiskContracts || 0} at risk`}
             icon={AlertTriangle}
             variant="warning"
@@ -276,7 +313,7 @@ const Index = () => {
           />
           <MetricCard
             title="Collection Rate"
-            value={metrics?.collectionRate || "--%"}
+            value={metrics?.collectionRate || "0%"}
             subtitle="Last 30 days"
             icon={TrendingUp}
             variant="success"

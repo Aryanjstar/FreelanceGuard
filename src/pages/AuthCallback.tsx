@@ -50,13 +50,9 @@ export default function AuthCallback() {
       setStatus('success');
       setMessage('Welcome back!');
 
-      // Redirect based on onboarding status
+      // Redirect to dashboard after successful auth
       setTimeout(() => {
-        if (data.user.onboardingCompleted) {
-          navigate('/');
-        } else {
-          navigate('/onboarding');
-        }
+        navigate('/dashboard');
       }, 1500);
     } catch (error) {
       console.error('Failed to fetch user:', error);
