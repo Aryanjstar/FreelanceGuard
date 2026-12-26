@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
@@ -16,7 +17,9 @@ const PORT = process.env.PORT || 3001;
 // All sensitive values should be set via environment variables
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-only-secret-change-in-production';
+// Without JWT_SECRET, use a random key: logins then end on every restart, but nobody can forge one.
+const JWT_SECRET = process.env.JWT_SECRET || randomBytes(32).toString('hex');
+if (!process.env.JWT_SECRET) console.warn('JWT_SECRET is not set. Logins will end when the server restarts.');
 const MONGODB_URI = process.env.MONGODB_URI || '';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:8081';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3001';
